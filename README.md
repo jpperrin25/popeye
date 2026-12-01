@@ -386,7 +386,29 @@ USER appuser
 
 EXPOSE 80
 
-CMD ["gunicorn", "--bind", "0.0.0.0:80", "wsgi:app"]
+CMD ["gunicorn", "--bind", "0.0.0.0:80", "--no-control-socket", "wsgi:app"]
+
+
+#### Correction du socket de contrôle Gunicorn
+
+Gunicorn 26.2.0 tentait de créer son socket de contrôle
+dans le répertoire personnel de l'utilisateur appuser.
+
+Cet utilisateur non-root a volontairement été créé
+sans répertoire personnel.
+
+L'option --no-control-socket désactive cette fonctionnalité
+de contrôle non nécessaire au projet.
+
+La correction permet de conserver :
+
+- L'exécution non-root.
+- L'absence de répertoire personnel.
+- Le fonctionnement du serveur HTTP.
+- Les endpoints de supervision.
+
+Correction enregistrée dans le commit dc8e11a.
+
 ```
 
 ### 7.4. Justification des instructions
@@ -792,6 +814,36 @@ avant la validation finale du projet.
 
 ---
 
+### Validation des constructions sans cache
+
+Les trois images applicatives ont été reconstruites
+sans utiliser le cache de construction Docker.
+
+```bash
+docker build --no-cache -t popeye-poll:1.0 ./poll
+docker build --no-cache -t popeye-worker:1.0 ./worker
+docker build --no-cache -t popeye-result:1.0 ./result
+```
+
+| Image | Durée observée | Résultat |
+|---|---:|---|
+| Poll | 6,4 s | Succès |
+| Worker | 34,8 s | Succès |
+| Result | 4,1 s | Succès |
+
+Ces mesures correspondent aux Dockerfiles validés
+avant l'intégration de Docker Compose.
+
+Une nouvelle validation complète sera réalisée
+avant la livraison finale.
+
+L'option --no-cache désactive la réutilisation
+du cache de construction.
+
+Elle ne force pas le téléchargement d'une nouvelle
+version des images de base, contrairement à --pull.
+
+
 ## 11. Optimisation des contextes Docker
 
 ### 11.1. Principe
@@ -1176,6 +1228,73 @@ complète de l'historique Git et des autres fichiers.
 
 ---
 
+### Création sécurisée du fichier .env
+
+Le fichier .env contient les paramètres locaux et les secrets
+nécessaires au déploiement.
+
+Il ne doit jamais être versionné.
+
+Depuis la racine du projet, sur une installation vierge :
+
+```bash
+(
+    set -e
+    umask 077
+    set -o noclobber
+
+    redis_password=$(openssl rand -hex 32)
+    postgres_password=$(openssl rand -hex 32)
+
+    cat > .env <<EOF
+# Redis
+REDIS_HOST=redis
+REDIS_PASSWORD=${redis_password}
+
+# PostgreSQL
+POSTGRES_HOST=postgres
+POSTGRES_PORT=5432
+POSTGRES_DB=popeye
+POSTGRES_USER=popeye
+POSTGRES_PASSWORD=${postgres_password}
+
+# Poll
+OPTION_A=Ansible
+OPTION_B=Chef
+OPTION_C=Puppet
+OPTION_D=SaltStack
+EOF
+)
+```
+
+Cette méthode permet :
+
+- La génération de deux secrets indépendants.
+- L'utilisation de 32 octets aléatoires par secret.
+- La création du fichier avec des permissions 0600.
+- La protection contre l'écrasement d'un fichier existant.
+- L'absence de mot de passe réel dans le dépôt Git.
+
+Vérifications :
+
+```bash
+ls -l .env
+git check-ignore -v .env
+git ls-files -- .env '.env.*'
+docker compose config --quiet
+```
+
+Seul .env.example doit être versionné parmi les fichiers
+d'environnement.
+
+Les secrets transmis par les variables d'environnement
+ou les arguments du processus restent accessibles aux
+administrateurs Docker.
+
+Cette configuration est adaptée au déploiement local
+du projet, mais ne constitue pas un coffre-fort de secrets.
+
+
 ## 14. Supervision des services
 
 ### 14.1. Endpoints disponibles
@@ -1212,7 +1331,7 @@ lors de la phase d'orchestration.
 
 ## 15. Orchestration Docker Compose
 
-**Statut : à réaliser.**
+**Statut : en cours — Poll et Redis validés.**
 
 ### 15.1. Architecture cible
 
@@ -1226,13 +1345,15 @@ flowchart TB
         R["Redis"]
         W["Worker"]
         DB[("PostgreSQL")]
-        V[("Volume persistant")]
+        VR[("Volume Redis")]
+        VP[("Volume PostgreSQL")]
 
         P --> R
         R --> W
         W --> DB
         RES --> DB
-        DB --- V
+        R --- VR
+        DB --- VP
     end
 
     U --> P
@@ -1241,39 +1362,358 @@ flowchart TB
 
 ### 15.2. Objectifs
 
-- Déclarer les cinq services.
-- Construire les trois images applicatives.
-- Utiliser les images officielles Redis et PostgreSQL.
-- Configurer les réseaux Docker.
-- Limiter les ports publiés aux interfaces nécessaires.
-- Transmettre les variables d'environnement.
-- Initialiser PostgreSQL avec `database/schema.sql`.
-- Configurer un volume persistant.
-- Configurer les healthchecks.
-- Gérer les dépendances entre services.
-- Valider les communications internes.
+- [x] Construire les trois images applicatives.
+- [x] Déployer Poll et Redis.
+- [x] Valider la résolution DNS interne.
+- [x] Configurer l'authentification Redis.
+- [x] Configurer la persistance Redis.
+- [x] Configurer les healthchecks Poll et Redis.
+- [x] Gérer la dépendance de démarrage de Poll.
+- [ ] Déployer PostgreSQL.
+- [ ] Initialiser PostgreSQL avec database/schema.sql.
+- [ ] Configurer la persistance PostgreSQL.
+- [ ] Intégrer Worker.
+- [ ] Intégrer Result.
+- [ ] Valider les cinq services ensemble.
+- [ ] Réaliser les tests de bout en bout.
 
 ### 15.3. Réseau
 
-Les applications communiqueront à travers
-les réseaux définis dans Docker Compose.
+Les services communiquent à travers le réseau Docker.
 
-Les noms des services pourront être utilisés
-pour la résolution DNS interne.
+La résolution DNS interne permet aux applications
+d'utiliser les noms des services.
 
-Redis et PostgreSQL n'ont pas vocation à être exposés
-directement sur la machine hôte pour le fonctionnement normal.
+Redis et PostgreSQL ne doivent pas être directement
+exposés sur la machine hôte pour le fonctionnement normal.
 
 ### 15.4. Persistance
 
-Un volume Docker sera utilisé pour conserver
-les données PostgreSQL indépendamment du cycle de vie
-du conteneur.
+Deux volumes persistants sont prévus :
 
-La configuration exacte sera documentée
-après sa mise en œuvre et sa validation.
+- Redis : stockage de la file de votes, validé.
+- PostgreSQL : stockage durable des votes, à réaliser.
+
+Les données doivent être conservées indépendamment
+du cycle de vie des conteneurs.
+
+
+### 15.5. Configuration Compose actuelle
+
+Statut : Poll et Redis déployés et validés.
+
+```yaml
+name: popeye
+
+services:
+  redis:
+    image: redis:8-alpine
+
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+
+    volumes:
+      - redis_data:/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  poll:
+    build:
+      context: ./poll
+      dockerfile: Dockerfile
+
+    image: popeye-poll:1.0
+
+    ports:
+      - "127.0.0.1:8081:80"
+
+    environment:
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      OPTION_A: ${OPTION_A:-Ansible}
+      OPTION_B: ${OPTION_B:-Chef}
+      OPTION_C: ${OPTION_C:-Puppet}
+      OPTION_D: ${OPTION_D:-SaltStack}
+
+    depends_on:
+      redis:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:80/readyz', timeout=2).close()"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+volumes:
+  redis_data:
+    name: popeye_redis_data
+```
+
+### 15.6. Justification des choix Compose
+
+| Configuration | Justification |
+|---|---|
+| name: popeye | Nom explicite du projet Compose |
+| redis:8-alpine | Image officielle Redis |
+| requirepass | Authentification obligatoire |
+| appendonly yes | Activation permanente de l'AOF |
+| appendfsync everysec | Compromis entre durabilité et performances |
+| REDISCLI_AUTH | Authentification du client Redis |
+| redis_data:/data | Persistance indépendante du conteneur |
+| build.context | Contexte de construction dédié à Poll |
+| 127.0.0.1:8081:80 | Accès local à l'interface de vote |
+| service_healthy | Attente de la disponibilité de Redis |
+| urllib.request | Sonde HTTP sans dépendance supplémentaire |
+| Variables obligatoires | Refus du déploiement si le secret est absent |
+
+### 15.7. Réseau Docker
+
+Le réseau bridge popeye_default est automatiquement créé
+par Docker Compose.
+
+Les services utilisent leurs noms DNS internes pour communiquer.
+
+Poll accède à Redis via redis:6379.
+
+Redis ne possède aucun port publié sur la machine hôte.
+
+### 15.8. Déploiement
+
+Après préparation du fichier .env :
+
+```bash
+docker compose config --quiet
+docker compose up -d --build --wait --wait-timeout 90
+docker compose ps -a
+```
+
+Interface Poll : http://127.0.0.1:8081
+
+### 15.9. Persistance Redis
+
+La configuration initiale ne comportait aucun volume persistant.
+
+Une migration contrôlée a été réalisée afin de conserver
+le vote déjà présent :
+
+1. Audit de la configuration Redis.
+2. Création d'une sauvegarde RDB avec BGSAVE.
+3. Export de dump.rdb hors du dépôt.
+4. Calcul et vérification de son empreinte SHA-256.
+5. Création du volume popeye_redis_data.
+6. Restauration du fichier avec les permissions appropriées.
+7. Vérification du fichier avec redis-check-rdb.
+8. Recréation du conteneur Redis.
+9. Vérification de la conservation du vote.
+10. Activation de l'AOF à chaud.
+11. Vérification des fichiers AOF.
+12. Configuration permanente dans Compose.
+13. Nouveau test de recréation.
+
+### 15.10. RDB et AOF
+
+| Critère | RDB | AOF |
+|---|---|---|
+| Principe | Instantané des données | Journal des écritures |
+| Persistance | Périodique | Selon la politique fsync |
+| Avantage | Sauvegarde compacte | Réduction de la fenêtre de perte |
+| Limite | Perte possible depuis le dernier instantané | Coût supplémentaire des écritures |
+
+Redis utilise un AOF composé de plusieurs fichiers.
+
+Fichiers observés dans /data/appendonlydir :
+
+- appendonly.aof.1.base.rdb : 175 octets.
+- appendonly.aof.1.incr.aof : 0 octet.
+- appendonly.aof.manifest : 102 octets.
+
+Le fichier incrémental était vide lors de l'audit,
+car aucune nouvelle écriture n'avait été effectuée.
+
+### 15.11. Validation de la persistance
+
+La recréation forcée du conteneur a confirmé :
+
+- Le changement de l'identifiant du conteneur.
+- Le chargement des données depuis l'AOF.
+- La restauration d'une clé.
+- La conservation du vote.
+- Le maintien de l'authentification.
+- Le maintien de la configuration appendfsync everysec.
+
+Temps de chargement AOF observé : 0,002 seconde.
+
+Ce test valide la recréation du conteneur.
+Il ne constitue pas un test de panne matérielle.
+
+### 15.12. Avertissement relatif au volume
+
+Le volume Redis a été créé manuellement pendant
+l'expérience de migration.
+
+Docker Compose signale donc que ce volume n'a pas
+été créé par Compose.
+
+Cet avertissement est non bloquant.
+
+Le volume reste déclaré sans external:true afin de
+permettre sa création automatique sur une machine vierge.
+
+Ne jamais utiliser docker compose down -v sans avoir
+explicitement prévu la suppression des données.
 
 ---
+
+### 15.13. Validation des healthchecks
+
+Les sondes Docker sont configurées avec :
+
+- interval : 10 secondes.
+- timeout : 3 secondes.
+- retries : 5.
+- start_period : 5 secondes.
+
+Redis est vérifié avec une commande PING authentifiée.
+
+Poll est vérifié avec son endpoint /readyz.
+
+Une première tentative de déploiement affichait Healthy
+dans Compose, alors que les conteneurs ne possédaient
+aucun healthcheck effectif.
+
+Le diagnostic a été réalisé sur quatre niveaux :
+
+1. Configuration YAML enregistrée.
+2. Configuration interprétée par Compose.
+3. Configuration effective des conteneurs.
+4. État de santé des conteneurs.
+
+La cause était l'absence des healthchecks dans le fichier
+Compose enregistré sur le disque.
+
+Après correction, les deux services ont été recréés.
+
+```bash
+docker compose config --quiet
+docker compose up -d --force-recreate --wait --wait-timeout 90
+docker compose ps -a
+```
+
+Inspection des états de santé :
+
+```bash
+for service in redis poll; do
+    echo "===== $service ====="
+
+    docker inspect "$(docker compose ps -q "$service")" \
+        --format '{{json .State.Health}}' |
+        python3 -m json.tool
+done
+```
+
+Résultats :
+
+| Service | État | FailingStreak | ExitCode |
+|---|---|---|---|
+| Redis | healthy | 0 | 0 |
+| Poll | healthy | 0 | 0 |
+
+Durées ponctuelles des sondes :
+
+- Redis : 102,1 ms et 91,9 ms.
+- Poll : 396,9 ms.
+
+### 15.14. Test d'indisponibilité contrôlée
+
+Date : 1er décembre 2026.
+
+Objectif : observer le comportement de Poll lorsque
+sa dépendance Redis devient indisponible.
+
+Arrêt de Redis :
+
+```bash
+docker compose stop redis
+```
+
+Vérification des endpoints :
+
+```bash
+curl --max-time 10 -i http://127.0.0.1:8081/healthz
+curl --max-time 10 -i http://127.0.0.1:8081/readyz
+```
+
+Observation des conteneurs :
+
+```bash
+watch -n 2 'docker compose ps -a'
+```
+
+Rétablissement de Redis :
+
+```bash
+docker compose start redis
+```
+
+Vérification de la récupération :
+
+```bash
+curl -i http://127.0.0.1:8081/healthz
+curl -i http://127.0.0.1:8081/readyz
+docker compose exec redis redis-cli LLEN votes
+```
+
+Résultats expérimentaux :
+
+| Indicateur | Avant | Pendant | Après |
+|---|---|---|---|
+| Redis | healthy | arrêté | healthy |
+| Poll actif | Oui | Oui | Oui |
+| /healthz | 200 | 200 | 200 |
+| /readyz | 200 | 503 | 200 |
+| Nombre de votes | 1 | Non vérifiable | 1 |
+
+Trois échecs consécutifs des sondes Poll ont été observés,
+avec un TimeoutError Python.
+
+Poll a retrouvé son fonctionnement normal sans
+redémarrage observé de son processus.
+
+### 15.15. Limites des expériences
+
+- La transition vers unhealthy n'a pas été observée.
+- Trois échecs ont été constatés sur un seuil de cinq.
+- Le test Redis correspond à un arrêt contrôlé.
+- Aucune panne matérielle n'a été simulée.
+- La relecture des écritures AOF incrémentales
+  reste à tester.
+- Le déploiement sur une machine vierge reste à valider.
+- Un healthcheck ne redémarre pas automatiquement
+  un conteneur.
+- depends_on conditionne le démarrage mais ne garantit
+  pas la disponibilité permanente des dépendances.
+- La politique AOF everysec ne garantit pas une absence
+  absolue de perte lors d'une panne brutale.
 
 ## 16. Tests et validation
 
@@ -1494,42 +1934,113 @@ la perte des données persistantes.
 
 ---
 
+
+### 1er décembre 2026 — Intégration Poll et Redis
+
+Travaux réalisés :
+
+- Validation des trois Dockerfiles sans cache.
+- Étude du fonctionnement du cache Docker.
+- Validation des utilisateurs non-root.
+- Fusion de la première Pull Request dans develop.
+- Synchronisation de feature/compose.
+- Création du fichier compose.yaml.
+- Déploiement de Poll et Redis.
+- Validation du réseau et du DNS Docker.
+- Correction du socket de contrôle Gunicorn.
+- Génération sécurisée des secrets.
+- Activation de l'authentification Redis.
+- Sauvegarde et restauration RDB.
+- Migration vers un volume persistant.
+- Activation et validation de la persistance AOF.
+- Configuration des healthchecks.
+- Diagnostic de la configuration effective des conteneurs.
+- Test d'indisponibilité contrôlée de Redis.
+- Validation de la récupération de Poll.
+- Conservation du vote initial.
+
+#### Historique Git
+
+| Commit | Description |
+|---|---|
+| c0f01d5 | Construction des images applicatives sécurisées |
+| 7f0aa9d | Correction du format Markdown |
+| 72b11c4 | Fusion de la Pull Request 1 |
+| dc8e11a | Désactivation du socket de contrôle Gunicorn |
+| 96da9a3 | Orchestration de Poll et Redis persistant |
+
+Branche de travail : feature/compose.
+
+Prochain chantier : intégration de PostgreSQL 18.
+
+
+
 ## 19. Feuille de route
 
-| Phase | Branche prévue | Statut |
-|---|---|---|
-| Initialisation | develop | Terminée |
-| Dockerfiles | feature/dockerfiles | Finalisation |
-| Orchestration | feature/compose | À réaliser |
-| Redis et PostgreSQL | feature/database-redis | À réaliser |
-| Validation Poll | feature/poll | À réaliser |
-| Validation Worker | feature/worker | À réaliser |
-| Validation Result | feature/result | À réaliser |
-| Tests d'intégration | test/integration | À réaliser |
-| Documentation finale | docs/readme | À réaliser |
-| Livraison stable | main | À réaliser |
+### Phase 1 — Initialisation
 
-### Préparation de la soutenance
+- [x] Structuration du dépôt.
+- [x] Configuration Git.
+- [x] Mise en place du workflow de développement.
 
-Les points techniques à maîtriser sont :
+### Phase 2 — Images Docker
 
-- Différence entre image et conteneur.
-- Fonctionnement des couches Docker.
-- Utilisation du cache de construction.
-- Différence entre CMD et ENTRYPOINT.
-- Construction multi-stage.
-- Différence entre JDK et JRE.
-- Différence entre npm install et npm ci.
-- Rôle du fichier .dockerignore.
-- Utilisateurs root et non-root.
-- Permissions Linux.
-- Différence entre EXPOSE et publication de port.
-- Réseaux et résolution DNS Docker.
-- Volumes et persistance.
-- Variables d'environnement et secrets.
-- Healthchecks, liveness et readiness.
-- Orchestration Docker Compose.
-- Construction et déploiement sans cache.
+- [x] Dockerfile Poll.
+- [x] Dockerfile Worker.
+- [x] Dockerfile Result.
+- [x] Configuration des fichiers .dockerignore.
+- [x] Exécution non-root.
+- [x] Construction sans cache.
+
+### Phase 3 — Poll et Redis
+
+- [x] Configuration Docker Compose.
+- [x] Réseau Docker et DNS interne.
+- [x] Authentification Redis.
+- [x] Gestion des secrets.
+- [x] Sauvegarde et restauration RDB.
+- [x] Volume persistant.
+- [x] Activation AOF.
+- [x] Recréation des conteneurs.
+- [x] Healthchecks.
+- [x] Test de récupération après indisponibilité.
+
+### Phase 4 — PostgreSQL
+
+- [ ] Déploiement PostgreSQL 18.
+- [ ] Configuration des utilisateurs.
+- [ ] Authentification.
+- [ ] Initialisation du schéma SQL.
+- [ ] Volume persistant.
+- [ ] Healthcheck.
+- [ ] Tests de persistance.
+
+### Phase 5 — Worker
+
+- [ ] Intégration dans Compose.
+- [ ] Connexion Redis.
+- [ ] Connexion PostgreSQL.
+- [ ] Traitement des votes.
+- [ ] Healthcheck.
+
+### Phase 6 — Result
+
+- [ ] Intégration dans Compose.
+- [ ] Connexion PostgreSQL.
+- [ ] Publication de l'interface web.
+- [ ] Healthcheck.
+- [ ] Validation des résultats.
+
+### Phase 7 — Validation finale
+
+- [ ] Tests de bout en bout.
+- [ ] Audit de sécurité.
+- [ ] Validation des secrets.
+- [ ] Construction complète sans cache.
+- [ ] Déploiement sur un environnement vierge.
+- [ ] Documentation finale.
+- [ ] Préparation de la soutenance.
+- [ ] Fusion dans main.
 
 ---
 
