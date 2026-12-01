@@ -3,10 +3,10 @@
 
 > Conteneurisation et orchestration d'une application de vote distribuée.
 
-**Epitech — Pre-MSc Informatique**  
-**Module : T-DOP-501**  
-**Dépôt : T-DOP-501-REN-5-1-popeye-5**  
-**Dernière mise à jour : 1er décembre 2026**
+- **Formation :** Epitech — Pre-MSc Informatique
+- **Module :** T-DOP-501
+- **Dépôt :** T-DOP-501-REN-5-1-popeye-5
+- **Dernière mise à jour :** 1er décembre 2026
 
 ![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=flat-square&logo=python&logoColor=white)
