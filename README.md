@@ -1,1 +1,1581 @@
-# T-DOP-501-REN-5-1-popeye-5
+
+# 🐳 POPEYE
+
+> Conteneurisation et orchestration d'une application de vote distribuée.
+
+**Epitech — Pre-MSc Informatique**  
+**Module : T-DOP-501**  
+**Dépôt : T-DOP-501-REN-5-1-popeye-5**  
+**Dernière mise à jour : 1er décembre 2026**
+
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=flat-square&logo=python&logoColor=white)
+![Java](https://img.shields.io/badge/Java-25-ED8B00?style=flat-square)
+![Maven](https://img.shields.io/badge/Maven-3.9-C71A36?style=flat-square&logo=apachemaven)
+![Node.js](https://img.shields.io/badge/Node.js-24-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-8-DC382D?style=flat-square&logo=redis&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?style=flat-square&logo=postgresql&logoColor=white)
+
+---
+
+## Sommaire
+
+1. [Présentation du projet](#1-présentation-du-projet)
+2. [Architecture applicative](#2-architecture-applicative)
+3. [Technologies](#3-technologies)
+4. [Organisation du dépôt](#4-organisation-du-dépôt)
+5. [Prérequis](#5-prérequis)
+6. [Workflow Git](#6-workflow-git)
+7. [Dockerfile — Poll](#7-dockerfile--poll)
+8. [Dockerfile — Worker](#8-dockerfile--worker)
+9. [Dockerfile — Result](#9-dockerfile--result)
+10. [Construction des images](#10-construction-des-images)
+11. [Optimisation des contextes Docker](#11-optimisation-des-contextes-docker)
+12. [Sécurisation des conteneurs](#12-sécurisation-des-conteneurs)
+13. [Variables d'environnement](#13-variables-denvironnement)
+14. [Supervision des services](#14-supervision-des-services)
+15. [Orchestration Docker Compose](#15-orchestration-docker-compose)
+16. [Tests et validation](#16-tests-et-validation)
+17. [Diagnostic et dépannage](#17-diagnostic-et-dépannage)
+18. [Journal de développement](#18-journal-de-développement)
+19. [Feuille de route](#19-feuille-de-route)
+20. [Références techniques](#20-références-techniques)
+
+---
+
+## 1. Présentation du projet
+
+Popeye est un projet de conteneurisation et d'orchestration
+d'une application de vote distribuée composée de cinq services.
+
+L'objectif est de construire une infrastructure applicative
+reproductible, maintenable et sécurisée à l'aide de Docker
+et Docker Compose.
+
+Le code des applications est fourni dans le cadre du projet.
+Le travail consiste principalement à construire les images,
+configurer leur environnement d'exécution et orchestrer
+les différents services.
+
+### Objectifs pédagogiques
+
+- Comprendre le fonctionnement des images et conteneurs Docker.
+- Maîtriser les instructions d'un Dockerfile.
+- Comprendre les couches et le cache Docker.
+- Construire des images applicatives personnalisées.
+- Mettre en œuvre une construction multi-stage.
+- Optimiser les contextes de construction.
+- Appliquer le principe du moindre privilège.
+- Orchestrer plusieurs services avec Docker Compose.
+- Configurer les réseaux et volumes Docker.
+- Gérer les variables d'environnement et les secrets.
+- Superviser la disponibilité des applications.
+- Garantir la persistance des données.
+- Tester et justifier les choix d'architecture.
+
+### État actuel
+
+Les trois images applicatives ont été construites.
+Le durcissement non-root et l'inspection de leurs principales
+permissions et métadonnées ont été réalisés.
+
+L'orchestration Docker Compose et les tests fonctionnels
+restent à mettre en œuvre.
+
+---
+
+## 2. Architecture applicative
+
+### 2.1. Vue d'ensemble
+
+```mermaid
+flowchart LR
+    U["Utilisateur"]
+
+    subgraph POPEYE["Architecture POPEYE"]
+        P["Poll<br/>Python / Flask"]
+        R["Redis<br/>File d'attente"]
+        W["Worker<br/>Java"]
+        DB[("PostgreSQL")]
+        RES["Result<br/>Node.js"]
+
+        P -->|Vote JSON| R
+        R -->|BLPOP| W
+        W -->|UPSERT| DB
+        RES -->|SELECT| DB
+    end
+
+    U -->|Vote HTTP| P
+    RES -->|Résultats Socket.IO| U
+```
+
+### 2.2. Fonctionnement
+
+1. L'utilisateur vote depuis l'interface Poll.
+2. Poll transmet le vote à Redis au format JSON.
+3. Redis conserve le vote dans la liste `votes`.
+4. Worker récupère le vote avec la commande `BLPOP`.
+5. Worker enregistre ou actualise le vote dans PostgreSQL.
+6. Result consulte les votes enregistrés dans PostgreSQL.
+7. Socket.IO actualise les résultats dans le navigateur.
+
+### 2.3. Responsabilités des services
+
+| Service | Responsabilité |
+|---|---|
+| Poll | Collecter les votes des utilisateurs |
+| Redis | Assurer la mise en file d'attente des votes |
+| Worker | Traiter et enregistrer les votes |
+| PostgreSQL | Assurer la persistance des données |
+| Result | Afficher les résultats du sondage |
+
+Cette architecture sépare la collecte, le traitement,
+le stockage et la restitution des données.
+
+---
+
+## 3. Technologies
+
+| Service | Technologie | Version | Port interne |
+|---|---|---|---:|
+| Poll | Python / Flask / Gunicorn | Python 3.14 | 80 |
+| Redis | Redis | 8.x | 6379 |
+| Worker | Java / Maven | Java 25 / Maven 3.9 | 80 |
+| PostgreSQL | PostgreSQL | 18 | 5432 |
+| Result | Node.js / Express | Node.js 24 | 80 |
+
+### Images Docker
+
+| Service | Image de base | Type |
+|---|---|---|
+| Poll | `python:3.14-slim` | Personnalisée |
+| Worker — Build | `maven:3.9-eclipse-temurin-25` | Multi-stage |
+| Worker — Runtime | `eclipse-temurin:25-jre` | Multi-stage |
+| Result | `node:24-slim` | Personnalisée |
+| Redis | Image officielle Redis 8 | Prévue |
+| PostgreSQL | Image officielle PostgreSQL 18 | Prévue |
+
+Les images Redis et PostgreSQL seront intégrées lors
+de la phase d'orchestration.
+
+---
+
+## 4. Organisation du dépôt
+
+```text
+.
+├── database/
+│   └── schema.sql
+│
+├── poll/
+│   ├── .dockerignore
+│   ├── Dockerfile
+│   ├── README.md
+│   ├── app.py
+│   ├── wsgi.py
+│   ├── requirements.txt
+│   ├── static/
+│   │   └── stylesheets/
+│   │       └── style.css
+│   └── templates/
+│       └── index.html
+│
+├── worker/
+│   ├── .dockerignore
+│   ├── Dockerfile
+│   ├── README.md
+│   ├── pom.xml
+│   └── src/
+│       └── main/
+│           └── java/
+│               └── worker/
+│                   └── Worker.java
+│
+├── result/
+│   ├── .dockerignore
+│   ├── Dockerfile
+│   ├── README.md
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── server.js
+│   └── views/
+│       ├── app.js
+│       ├── index.html
+│       └── stylesheets/
+│           └── style.css
+│
+├── .env.example
+├── .gitignore
+└── README.md
+```
+
+Cette arborescence représente les fichiers utiles au projet.
+
+Le fichier `compose.yaml` sera ajouté lors de la prochaine
+phase de développement.
+
+Les dépendances locales, caches et artefacts de compilation
+ne doivent pas être versionnés.
+
+---
+
+## 5. Prérequis
+
+### Outils nécessaires
+
+- Git.
+- Docker Engine ou Docker Desktop.
+- Docker Compose V2.
+- Une connexion Internet pour télécharger les images
+  et les dépendances lors de la construction.
+
+### Vérification de l'environnement
+
+```bash
+git --version
+docker --version
+docker compose version
+docker info
+```
+
+### Récupération du projet
+
+```bash
+git clone https://github.com/EpitechMscProPromo2029/T-DOP-501-REN-5-1-popeye-5.git
+
+cd T-DOP-501-REN-5-1-popeye-5
+```
+
+L'accès au dépôt nécessite les autorisations GitHub appropriées.
+
+Python, Java, Maven et Node.js n'ont pas besoin d'être
+installés directement sur la machine hôte pour construire
+les applications avec Docker.
+
+---
+
+## 6. Workflow Git
+
+Le projet utilise un Gitflow simplifié.
+
+### 6.1. Organisation des branches
+
+| Branche | Responsabilité |
+|---|---|
+| `main` | Versions stables et validées |
+| `develop` | Intégration des fonctionnalités |
+| `feature/*` | Développement des fonctionnalités |
+| `fix/*` | Corrections |
+| `test/*` | Tests et validation |
+| `docs/*` | Documentation |
+
+### 6.2. Cycle de développement
+
+```mermaid
+flowchart LR
+    D["develop"] --> F["feature/*"]
+    F --> C["Développement"]
+    C --> T["Tests et validation"]
+    T --> PR["Pull Request"]
+    PR --> D
+    D --> R["Validation globale"]
+    R --> M["main"]
+```
+
+Les branches de fonctionnalité sont créées depuis `develop`.
+
+Après validation, elles sont intégrées à `develop`
+par une Pull Request.
+
+La branche `main` reçoit uniquement les versions stables
+après validation globale.
+
+### 6.3. Convention de commits
+
+```text
+type(scope): description
+```
+
+| Type | Utilisation |
+|---|---|
+| feat | Nouvelle fonctionnalité |
+| fix | Correction |
+| build | Construction et infrastructure |
+| docs | Documentation |
+| refactor | Restructuration du code |
+| test | Tests |
+
+Exemples :
+
+```text
+build(popeye): initialize project structure
+build(docker): add hardened application images
+feat(compose): orchestrate application services
+docs(readme): document Docker architecture
+```
+
+### 6.4. Création d'une branche
+
+```bash
+git switch develop
+git pull --ff-only origin develop
+git switch -c feature/dockerfiles
+```
+
+La branche de travail actuelle au 1er décembre 2026
+est `feature/dockerfiles`.
+
+### 6.5. Règles de propreté
+
+- Ne pas développer directement sur `main`.
+- Créer les branches au début de chaque chantier.
+- Vérifier les modifications avant chaque commit.
+- Sélectionner explicitement les fichiers à intégrer.
+- Ne jamais versionner de secrets.
+- Ne pas versionner les dépendances et artefacts locaux.
+- Éviter les modifications destructives de l'historique.
+- Maintenir la documentation à jour.
+
+---
+
+## 7. Dockerfile — Poll
+
+### 7.1. Rôle
+
+Poll est une application Python utilisant Flask.
+
+Elle affiche le formulaire de vote et transmet les votes
+à Redis.
+
+Gunicorn est utilisé comme serveur WSGI de production.
+
+### 7.2. Dépendances
+
+| Dépendance | Version |
+|---|---|
+| Python | 3.14 |
+| Flask | 3.1.3 |
+| Redis — client Python | 8.1.0 |
+| Gunicorn | 26.2.0 |
+
+### 7.3. Dockerfile
+
+Fichier : [`poll/Dockerfile`](poll/Dockerfile)
+
+```dockerfile
+FROM python:3.14-slim
+
+WORKDIR /app
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+RUN groupadd --system --gid 10001 appgroup \
+    && useradd --system --uid 10001 \
+    --gid appgroup --no-create-home appuser
+
+COPY requirements.txt .
+
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY app.py wsgi.py ./
+COPY templates/ ./templates/
+COPY static/ ./static/
+
+USER appuser
+
+EXPOSE 80
+
+CMD ["gunicorn", "--bind", "0.0.0.0:80", "wsgi:app"]
+```
+
+### 7.4. Justification des instructions
+
+| Instruction | Justification |
+|---|---|
+| `FROM python:3.14-slim` | Image Python officielle allégée |
+| `WORKDIR /app` | Répertoire de travail explicite |
+| `PYTHONDONTWRITEBYTECODE` | Empêche la génération automatique des fichiers `.pyc` |
+| `PYTHONUNBUFFERED` | Désactive la mise en mémoire tampon des sorties Python |
+| `groupadd` | Création du groupe applicatif |
+| `useradd` | Création d'un utilisateur non-root |
+| `COPY requirements.txt` | Séparation des dépendances et des sources |
+| `pip install --no-cache-dir` | Évite de conserver le cache pip |
+| `COPY` explicites | Limite les fichiers intégrés à l'image |
+| `USER appuser` | Exécution sans privilèges root |
+| `EXPOSE 80` | Documentation du port applicatif |
+| `CMD gunicorn` | Démarrage du serveur WSGI |
+
+### 7.5. Optimisation du cache
+
+Le fichier `requirements.txt` est copié avant les sources.
+
+```mermaid
+flowchart TD
+    A["Image Python"] --> B["Configuration"]
+    B --> C["Création utilisateur"]
+    C --> D["requirements.txt"]
+    D --> E["Installation des dépendances"]
+    E --> F["Code applicatif"]
+    F --> G["Utilisateur non-root"]
+    G --> H["Démarrage Gunicorn"]
+```
+
+Une modification du code applicatif ne nécessite pas
+systématiquement de réinstaller toutes les dépendances
+si les couches précédentes restent inchangées.
+
+### 7.6. Construction
+
+```bash
+docker build -t popeye-poll:1.0 ./poll
+docker image ls popeye-poll
+```
+
+### 7.7. Sécurité
+
+- Utilisateur : `appuser`.
+- Groupe : `appgroup`.
+- UID : `10001`.
+- GID : `10001`.
+- Code applicatif principal appartenant à root.
+- Aucun mot de passe intégré au Dockerfile.
+
+---
+
+## 8. Dockerfile — Worker
+
+### 8.1. Rôle
+
+Worker est une application Java qui récupère les votes
+depuis Redis et les enregistre dans PostgreSQL.
+
+### 8.2. Dépendances
+
+| Dépendance | Version |
+|---|---|
+| Java | 25 |
+| Maven | 3.9 |
+| JSON | 20260814 |
+| Jedis | 8.0.1 |
+| PostgreSQL JDBC | 42.7.13 |
+
+### 8.3. Construction multi-stage
+
+Worker utilise deux étapes de construction distinctes.
+
+```mermaid
+flowchart TD
+    subgraph BUILD["Stage 1 — Builder"]
+        A["Maven 3.9 + JDK 25"]
+        B["pom.xml"]
+        C["mvn dependency:go-offline"]
+        D["Sources Java"]
+        E["mvn package"]
+        F["JAR avec dépendances"]
+
+        A --> B --> C --> D --> E --> F
+    end
+
+    subgraph RUN["Stage 2 — Runtime"]
+        G["Eclipse Temurin JRE 25"]
+        H["worker.jar"]
+        I["Utilisateur appuser"]
+        J["java -jar worker.jar"]
+
+        G --> H --> I --> J
+    end
+
+    F -->|COPY --from=builder| H
+```
+
+La première étape contient les outils de compilation.
+
+La seconde contient l'environnement d'exécution Java
+et le JAR compilé, sans récupérer l'environnement Maven
+ni les sources Java du builder.
+
+### 8.4. Dockerfile
+
+Fichier : [`worker/Dockerfile`](worker/Dockerfile)
+
+```dockerfile
+# Stage 1 - Build
+FROM maven:3.9-eclipse-temurin-25 AS builder
+
+WORKDIR /app
+
+COPY pom.xml .
+
+RUN mvn dependency:go-offline
+
+COPY src/ ./src/
+
+RUN mvn package
+
+# Stage 2 - Runtime
+FROM eclipse-temurin:25-jre
+
+WORKDIR /app
+
+RUN groupadd --system --gid 10001 appgroup \
+    && useradd --system --uid 10001 \
+    --gid appgroup --no-create-home appuser
+
+COPY --from=builder /app/target/worker-jar-with-dependencies.jar worker.jar
+
+USER appuser
+
+EXPOSE 80
+
+CMD ["java", "-jar", "worker.jar"]
+```
+
+### 8.5. Justification des instructions
+
+| Instruction | Justification |
+|---|---|
+| `AS builder` | Identifie l'étape de compilation |
+| `COPY pom.xml` | Sépare les dépendances des sources |
+| `mvn dependency:go-offline` | Précharge les dépendances et plugins Maven |
+| `COPY src/` | Intègre les sources Java |
+| `mvn package` | Compile et assemble l'application |
+| Deuxième `FROM` | Crée une nouvelle étape d'exécution |
+| `eclipse-temurin:25-jre` | Fournit l'environnement Java d'exécution |
+| `groupadd` / `useradd` | Crée le compte applicatif |
+| `COPY --from=builder` | Transfère uniquement le JAR produit |
+| `USER appuser` | Exécute Worker sans privilèges root |
+| `EXPOSE 80` | Documente le port de supervision |
+| `CMD java -jar` | Démarre l'application Java |
+
+### 8.6. Avantages du multi-stage
+
+- Séparation entre compilation et exécution.
+- Absence de Maven dans l'image finale.
+- Absence des sources Java du builder dans l'image finale.
+- Réduction des composants inutiles à l'exécution.
+- Amélioration de la maintenabilité.
+- Construction indépendante du dossier `target/` local.
+
+### 8.7. Vérification des images de base
+
+```bash
+docker manifest inspect maven:3.9-eclipse-temurin-25
+
+docker manifest inspect eclipse-temurin:25-jre
+```
+
+Résultat du 1er décembre 2026 : les deux tags
+ont été vérifiés avec succès.
+
+### 8.8. Construction
+
+```bash
+docker build -t popeye-worker:1.0 ./worker
+docker image ls popeye-worker
+```
+
+### 8.9. Artefact compilé
+
+```text
+/app/worker.jar
+```
+
+Taille observée lors de l'audit :
+
+```text
+3 356 071 octets
+```
+
+Le JAR contient l'application compilée et ses dépendances.
+
+### 8.10. Sécurité
+
+- Utilisateur : `appuser`.
+- Groupe : `appgroup`.
+- UID : `10001`.
+- GID : `10001`.
+- JAR appartenant à root.
+- Compte non-root créé uniquement dans le stage runtime.
+- Aucun mot de passe intégré au Dockerfile.
+
+---
+
+## 9. Dockerfile — Result
+
+### 9.1. Rôle
+
+Result est une application Node.js utilisant Express
+et Socket.IO.
+
+Elle récupère les votes enregistrés dans PostgreSQL
+et actualise les résultats dans le navigateur.
+
+### 9.2. Dépendances déclarées
+
+| Dépendance | Version déclarée |
+|---|---|
+| Node.js | 24 |
+| Express | ^5.2.1 |
+| Async | ^3.2.6 |
+| pg | ^8.23.0 |
+| Socket.IO | ^4.8.4 |
+
+Les versions effectivement installées sont déterminées
+par le fichier `package-lock.json`.
+
+### 9.3. Dockerfile
+
+Fichier : [`result/Dockerfile`](result/Dockerfile)
+
+```dockerfile
+FROM node:24-slim
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+
+COPY package.json package-lock.json ./
+
+RUN npm ci --omit=dev
+
+COPY server.js ./
+COPY views/ ./views/
+
+USER node
+
+EXPOSE 80
+
+CMD ["node", "server.js"]
+```
+
+### 9.4. Justification des instructions
+
+| Instruction | Justification |
+|---|---|
+| `FROM node:24-slim` | Image Node.js officielle allégée |
+| `WORKDIR /app` | Répertoire de travail explicite |
+| `NODE_ENV=production` | Configuration de production |
+| `COPY package.json` | Déclaration des dépendances |
+| `COPY package-lock.json` | Conservation des versions verrouillées |
+| `npm ci` | Installation conforme au lockfile |
+| `--omit=dev` | Exclusion des dépendances de développement |
+| `COPY server.js` | Intégration du serveur |
+| `COPY views/` | Intégration de l'interface utilisateur |
+| `USER node` | Utilisation du compte non-root existant |
+| `EXPOSE 80` | Documentation du port applicatif |
+| `CMD node server.js` | Démarrage direct du serveur |
+
+### 9.5. npm install et npm ci
+
+| Critère | npm install | npm ci |
+|---|---|---|
+| Installation depuis le lockfile | Selon sa compatibilité | Stricte |
+| Modification possible du lockfile | Oui | Non |
+| Lockfile obligatoire | Non | Oui |
+| Installation reproductible | Moins stricte | Préférable |
+| Utilisation dans un Dockerfile | Possible | Recommandée ici |
+
+### 9.6. Construction
+
+```bash
+docker build -t popeye-result:1.0 ./result
+docker image ls popeye-result
+```
+
+### 9.7. Sécurité
+
+L'image officielle Node.js fournit déjà un utilisateur
+non-root nommé `node`.
+
+Il n'est donc pas nécessaire de créer un compte supplémentaire.
+
+- Utilisateur : `node`.
+- Groupe : `node`.
+- UID : `1000`.
+- GID : `1000`.
+- Code applicatif principal appartenant à root.
+- Aucun mot de passe intégré au Dockerfile.
+
+---
+
+## 10. Construction des images
+
+### 10.1. Construction standard
+
+Depuis la racine du projet :
+
+```bash
+docker build -t popeye-poll:1.0 ./poll
+
+docker build -t popeye-worker:1.0 ./worker
+
+docker build -t popeye-result:1.0 ./result
+```
+
+### 10.2. Résultats des premiers builds
+
+Date : 1er décembre 2026.
+
+| Image | Étapes | Durée | Disk usage | Content size |
+|---|---:|---:|---:|---:|
+| Poll | 12/12 | 8,1 s | 198 Mo | 47,6 Mo |
+| Worker | 15/15 | 43,1 s | 505 Mo | 127 Mo |
+| Result | 11/11 | 10,8 s | 357 Mo | 86,1 Mo |
+
+Les trois constructions initiales ont réussi.
+
+### Identifiants des premières images
+
+| Image | Identifiant |
+|---|---|
+| `popeye-poll:1.0` | `f0bff93eb9a4` |
+| `popeye-worker:1.0` | `641dc99aaa25` |
+| `popeye-result:1.0` | `6d293e7ccfd1` |
+
+Ces identifiants et mesures correspondent aux premiers
+builds, avant l'ajout des utilisateurs non-root.
+
+Ils sont conservés à titre historique et ne représentent
+pas nécessairement les images actuellement taguées `1.0`.
+
+### 10.3. Analyse du build Worker
+
+| Étape | Durée observée |
+|---|---:|
+| Préparation de l'image Maven | 9,5 s |
+| Préparation de l'image JRE | 6,8 s |
+| Résolution des dépendances | 25,3 s |
+| Compilation et assemblage | 3,8 s |
+| Export de l'image | 2,9 s |
+
+Certaines étapes s'exécutent en parallèle.
+
+La résolution des dépendances Maven représente la partie
+la plus longue du premier build.
+
+Cette observation justifie la séparation du `pom.xml`
+et des sources Java afin de favoriser la réutilisation
+du cache Docker.
+
+### 10.4. Affichage des images
+
+```bash
+docker image ls --filter "reference=popeye-*"
+```
+
+Les valeurs `Disk usage` et `Content size` correspondent
+aux métriques affichées par Docker.
+
+Elles peuvent varier selon les images de base, le cache,
+les couches partagées et l'environnement de construction.
+
+### 10.5. Reconstruction sans cache
+
+```bash
+docker build --no-cache -t popeye-poll:1.0 ./poll
+
+docker build --no-cache -t popeye-worker:1.0 ./worker
+
+docker build --no-cache -t popeye-result:1.0 ./result
+```
+
+L'option `--no-cache` empêche la réutilisation des couches
+du cache de construction.
+
+L'option `--pull` peut être ajoutée pour demander à Docker
+de vérifier la disponibilité d'une version plus récente
+des images de base.
+
+La reconstruction sans cache doit être confirmée
+avant la validation finale du projet.
+
+---
+
+## 11. Optimisation des contextes Docker
+
+### 11.1. Principe
+
+Le fichier `.dockerignore` permet d'exclure certains fichiers
+du contexte transmis au moteur de construction Docker.
+
+Chaque application possède son propre contexte de build.
+
+| Application | Contexte |
+|---|---|
+| Poll | `./poll` |
+| Worker | `./worker` |
+| Result | `./result` |
+
+### 11.2. Différence entre Git et Docker
+
+| Critère | .gitignore | .dockerignore |
+|---|---|---|
+| Utilisé par | Git | Docker |
+| Exclusion du suivi Git | Oui | Non |
+| Exclusion du contexte Docker | Non | Oui |
+| Réduction du contexte de build | Non | Oui |
+| Protection contre les inclusions accidentelles | Git | Docker |
+
+Ces deux mécanismes sont complémentaires.
+
+### 11.3. Poll
+
+Fichier : [`poll/.dockerignore`](poll/.dockerignore)
+
+```text
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+.env
+.env.*
+.git/
+*.log
+README.md
+```
+
+### 11.4. Worker
+
+Fichier : [`worker/.dockerignore`](worker/.dockerignore)
+
+```text
+target/
+.idea/
+.vscode/
+.env
+.env.*
+.git/
+*.log
+README.md
+```
+
+Le dossier `target/` est exclu afin de garantir
+que le JAR utilisé dans l'image est compilé dans Docker.
+
+### 11.5. Result
+
+Fichier : [`result/.dockerignore`](result/.dockerignore)
+
+```text
+node_modules/
+npm-debug.log*
+coverage/
+.env
+.env.*
+.git/
+*.log
+README.md
+```
+
+Le dossier `node_modules/` local est exclu.
+
+Les dépendances sont installées directement dans l'image
+avec `npm ci --omit=dev`.
+
+### 11.6. Bénéfices
+
+- Réduction des fichiers transmis au moteur Docker.
+- Exclusion des caches et artefacts locaux.
+- Limitation des inclusions accidentelles.
+- Séparation entre environnement local et conteneur.
+- Amélioration de la reproductibilité.
+- Protection complémentaire des fichiers sensibles.
+
+---
+
+## 12. Sécurisation des conteneurs
+
+### 12.1. Principe du moindre privilège
+
+Les applications ne doivent disposer que des permissions
+nécessaires à leur fonctionnement.
+
+Les trois images applicatives utilisent désormais
+des utilisateurs non-root.
+
+| Service | Utilisateur | UID | GID |
+|---|---|---:|---:|
+| Poll | appuser | 10001 | 10001 |
+| Worker | appuser | 10001 | 10001 |
+| Result | node | 1000 | 1000 |
+
+Les opérations d'installation et de préparation nécessitant
+des permissions élevées sont effectuées pendant le build.
+
+L'instruction `USER` définit ensuite l'utilisateur
+par défaut du conteneur.
+
+### 12.2. Vérification des utilisateurs
+
+```bash
+for service in poll worker result; do
+    echo "===== $service ====="
+    docker run --rm --network none \
+        --entrypoint id "popeye-$service:1.0"
+done
+```
+
+Résultat observé :
+
+```text
+===== poll =====
+uid=10001(appuser) gid=10001(appgroup) groups=10001(appgroup)
+
+===== worker =====
+uid=10001(appuser) gid=10001(appgroup) groups=10001(appgroup)
+
+===== result =====
+uid=1000(node) gid=1000(node) groups=1000(node)
+```
+
+**Statut : validé.**
+
+### 12.3. Vérification des ports non privilégiés
+
+Les trois applications utilisent le port interne 80.
+
+Traditionnellement, les ports inférieurs à 1024 peuvent
+nécessiter des privilèges particuliers sous Linux.
+
+Le paramètre suivant permet de vérifier le premier port
+accessible sans privilège dans l'espace réseau testé.
+
+```bash
+for service in poll worker result; do
+    echo "===== $service ====="
+    docker run --rm --network none \
+        --entrypoint cat "popeye-$service:1.0" \
+        /proc/sys/net/ipv4/ip_unprivileged_port_start
+done
+```
+
+Résultat observé :
+
+```text
+===== poll =====
+0
+===== worker =====
+0
+===== result =====
+0
+```
+
+La valeur `0` permet aux utilisateurs non-root
+d'écouter sur le port 80 dans les environnements testés.
+
+Aucun privilège supplémentaire n'est nécessaire
+pour cette raison dans ces environnements.
+
+Ce comportement devra être confirmé lors du démarrage
+réel des services sous Docker Compose.
+
+### 12.4. Vérification des permissions
+
+```bash
+for service in poll worker result; do
+    echo "===== $service ====="
+    docker run --rm --network none \
+        --entrypoint ls "popeye-$service:1.0" \
+        -la /app
+done
+```
+
+Principaux résultats observés :
+
+```text
+Poll :
+drwxr-xr-x root root /app
+-rw-rw-r-- root root app.py
+-rw-rw-r-- root root requirements.txt
+-rw-rw-r-- root root wsgi.py
+
+Worker :
+drwxr-xr-x root root /app
+-rw-r--r-- root root worker.jar
+
+Result :
+drwxr-xr-x root root /app
+drwxr-xr-x root root node_modules
+-rw-rw-r-- root root package.json
+-rw-rw-r-- root root package-lock.json
+-rw-rw-r-- root root server.js
+```
+
+Les fichiers principaux appartiennent à root.
+
+Les utilisateurs applicatifs disposent des permissions
+de lecture nécessaires, sans droit d'écriture ordinaire
+sur ces fichiers.
+
+### 12.5. Comprendre les permissions Linux
+
+Exemple :
+
+```text
+-rw-rw-r--
+```
+
+| Segment | Signification |
+|---|---|
+| `-` | Fichier ordinaire |
+| `rw-` | Lecture et écriture pour le propriétaire |
+| `rw-` | Lecture et écriture pour le groupe |
+| `r--` | Lecture seule pour les autres utilisateurs |
+
+Le compte applicatif ne fait pas partie du groupe root.
+
+Il utilise donc les permissions attribuées aux autres
+utilisateurs pour accéder à ces fichiers.
+
+### 12.6. Inspection des métadonnées Docker
+
+```bash
+for service in poll worker result; do
+    echo "===== $service ====="
+    docker image inspect "popeye-$service:1.0" \
+        --format 'User={{.Config.User}} Cmd={{json .Config.Cmd}} Ports={{json .Config.ExposedPorts}}'
+done
+```
+
+Résultat observé :
+
+```text
+===== poll =====
+User=appuser Cmd=["gunicorn","--bind","0.0.0.0:80","wsgi:app"] Ports={"80/tcp":{}}
+
+===== worker =====
+User=appuser Cmd=["java","-jar","worker.jar"] Ports={"80/tcp":{}}
+
+===== result =====
+User=node Cmd=["node","server.js"] Ports={"80/tcp":{}}
+```
+
+Les utilisateurs, commandes de démarrage et ports déclarés
+correspondent aux Dockerfiles.
+
+### 12.7. EXPOSE et publication des ports
+
+L'instruction suivante :
+
+```dockerfile
+EXPOSE 80
+```
+
+documente le port utilisé par l'application.
+
+Elle ne publie pas automatiquement ce port sur la machine
+hôte.
+
+La publication sera configurée avec Docker Compose.
+
+### 12.8. Mesures de sécurité appliquées
+
+- [x] Images Python et Node.js allégées.
+- [x] Construction multi-stage pour Java.
+- [x] Copie explicite des fichiers applicatifs.
+- [x] Installation Node.js conforme au lockfile.
+- [x] Suppression du cache pip lors de l'installation.
+- [x] Séparation des dépendances et des sources.
+- [x] Création des trois `.dockerignore`.
+- [x] Configuration des utilisateurs non-root.
+- [x] Vérification des UID et GID.
+- [x] Vérification du paramètre réseau des ports.
+- [x] Vérification des permissions principales.
+- [x] Inspection des métadonnées des images.
+- [x] Absence de mot de passe dans les Dockerfiles inspectés.
+
+### 12.9. Mesures restant à valider
+
+- [ ] Contrôle complet de l'absence de secrets dans Git.
+- [ ] Confirmation des reconstructions sans cache.
+- [ ] Démarrage réel des applications non-root.
+- [ ] Vérification récursive des permissions si nécessaire.
+- [ ] Isolation réseau des services.
+- [ ] Durcissement des options Docker Compose.
+- [ ] Validation fonctionnelle de l'infrastructure.
+
+---
+
+## 13. Variables d'environnement
+
+### 13.1. Gestion des secrets
+
+Aucun mot de passe réel ne doit être enregistré
+dans le dépôt Git.
+
+Le fichier `.env.example` fournit un modèle
+de configuration.
+
+Le fichier `.env` contient les valeurs locales
+et doit rester exclu de Git.
+
+### 13.2. Préparation de la configuration
+
+Si le fichier `.env` n'existe pas encore :
+
+```bash
+cp -n .env.example .env
+```
+
+Renseigner ensuite les valeurs nécessaires dans `.env`.
+
+La transmission effective des variables aux conteneurs
+sera configurée dans `compose.yaml`.
+
+### 13.3. Poll
+
+| Variable | Rôle |
+|---|---|
+| `REDIS_HOST` | Adresse du serveur Redis |
+| `REDIS_PASSWORD` | Authentification Redis facultative |
+| `OPTION_A` | Première option du sondage |
+| `OPTION_B` | Deuxième option du sondage |
+| `OPTION_C` | Troisième option du sondage |
+| `OPTION_D` | Quatrième option du sondage |
+
+### 13.4. Worker
+
+| Variable | Rôle |
+|---|---|
+| `REDIS_HOST` | Adresse du serveur Redis |
+| `REDIS_PASSWORD` | Authentification Redis facultative |
+| `POSTGRES_HOST` | Adresse de PostgreSQL |
+| `POSTGRES_PORT` | Port de PostgreSQL |
+| `POSTGRES_DB` | Nom de la base |
+| `POSTGRES_USER` | Utilisateur PostgreSQL |
+| `POSTGRES_PASSWORD` | Mot de passe PostgreSQL |
+
+### 13.5. Result
+
+| Variable | Rôle |
+|---|---|
+| `POSTGRES_HOST` | Adresse de PostgreSQL |
+| `POSTGRES_PORT` | Port de PostgreSQL |
+| `POSTGRES_DB` | Nom de la base |
+| `POSTGRES_USER` | Utilisateur PostgreSQL |
+| `POSTGRES_PASSWORD` | Mot de passe PostgreSQL |
+
+### 13.6. Vérification Git
+
+```bash
+git check-ignore -v .env
+
+git ls-files .env
+```
+
+Le fichier `.env` doit être ignoré.
+
+La deuxième commande ne doit retourner aucun fichier.
+
+Ces contrôles ne remplacent pas une vérification
+complète de l'historique Git et des autres fichiers.
+
+---
+
+## 14. Supervision des services
+
+### 14.1. Endpoints disponibles
+
+Les trois applications fournissent deux endpoints HTTP.
+
+| Endpoint | Fonction |
+|---|---|
+| `/healthz` | Vérifie la disponibilité du serveur HTTP |
+| `/readyz` | Vérifie la disponibilité des dépendances |
+
+### 14.2. Liveness et readiness
+
+La liveness indique si le processus applicatif répond.
+
+La readiness indique si l'application est prête
+à remplir sa fonction avec ses dépendances.
+
+Un serveur HTTP peut répondre correctement sans être
+encore prêt à traiter les opérations métier.
+
+### 14.3. Dépendances vérifiées
+
+| Application | Vérification de readiness |
+|---|---|
+| Poll | Redis PING |
+| Worker | Redis et PostgreSQL |
+| Result | PostgreSQL SELECT 1 |
+
+Les healthchecks Docker seront configurés
+lors de la phase d'orchestration.
+
+---
+
+## 15. Orchestration Docker Compose
+
+**Statut : à réaliser.**
+
+### 15.1. Architecture cible
+
+```mermaid
+flowchart TB
+    U["Machine hôte / Navigateur"]
+
+    subgraph COMPOSE["Docker Compose"]
+        P["Poll"]
+        RES["Result"]
+        R["Redis"]
+        W["Worker"]
+        DB[("PostgreSQL")]
+        V[("Volume persistant")]
+
+        P --> R
+        R --> W
+        W --> DB
+        RES --> DB
+        DB --- V
+    end
+
+    U --> P
+    U --> RES
+```
+
+### 15.2. Objectifs
+
+- Déclarer les cinq services.
+- Construire les trois images applicatives.
+- Utiliser les images officielles Redis et PostgreSQL.
+- Configurer les réseaux Docker.
+- Limiter les ports publiés aux interfaces nécessaires.
+- Transmettre les variables d'environnement.
+- Initialiser PostgreSQL avec `database/schema.sql`.
+- Configurer un volume persistant.
+- Configurer les healthchecks.
+- Gérer les dépendances entre services.
+- Valider les communications internes.
+
+### 15.3. Réseau
+
+Les applications communiqueront à travers
+les réseaux définis dans Docker Compose.
+
+Les noms des services pourront être utilisés
+pour la résolution DNS interne.
+
+Redis et PostgreSQL n'ont pas vocation à être exposés
+directement sur la machine hôte pour le fonctionnement normal.
+
+### 15.4. Persistance
+
+Un volume Docker sera utilisé pour conserver
+les données PostgreSQL indépendamment du cycle de vie
+du conteneur.
+
+La configuration exacte sera documentée
+après sa mise en œuvre et sa validation.
+
+---
+
+## 16. Tests et validation
+
+### 16.1. Résultats actuels
+
+| Contrôle | Statut |
+|---|---|
+| Construction initiale Poll | Validé |
+| Construction initiale Worker | Validé |
+| Construction initiale Result | Validé |
+| Disponibilité des images Java | Validé |
+| Présence des trois Dockerfiles | Validé |
+| Présence des trois .dockerignore | Validé |
+| Configuration non-root | Validé |
+| Vérification des UID et GID | Validé |
+| Paramètre des ports non privilégiés | Validé |
+| Permissions principales | Validé |
+| Métadonnées Docker | Validé |
+| Reconstruction sans cache | À confirmer |
+| Démarrage des cinq services | À réaliser |
+| Tests de bout en bout | À réaliser |
+| Persistance PostgreSQL | À réaliser |
+
+### 16.2. Audit des fichiers Docker
+
+```bash
+for service in poll worker result; do
+    echo "===== $service / Dockerfile ====="
+    cat "$service/Dockerfile"
+
+    echo "===== $service / .dockerignore ====="
+    cat "$service/.dockerignore"
+    echo
+done
+```
+
+Audit réalisé le 1er décembre 2026.
+
+Les six fichiers correspondent aux choix techniques
+documentés dans ce README.
+
+### 16.3. Tests fonctionnels prévus
+
+- [ ] Démarrer les cinq services.
+- [ ] Vérifier leur état.
+- [ ] Vérifier les endpoints `/healthz`.
+- [ ] Vérifier les endpoints `/readyz`.
+- [ ] Accéder à l'interface Poll.
+- [ ] Envoyer un vote.
+- [ ] Vérifier sa transmission à Redis.
+- [ ] Vérifier son traitement par Worker.
+- [ ] Vérifier son enregistrement dans PostgreSQL.
+- [ ] Vérifier son affichage dans Result.
+- [ ] Vérifier la modification d'un vote existant.
+- [ ] Vérifier la persistance après redémarrage.
+- [ ] Vérifier le redéploiement sans cache.
+
+### 16.4. Critères de validation finale
+
+Le projet sera considéré comme fonctionnel lorsque
+les cinq services pourront être déployés localement
+avec Docker Compose et qu'un vote effectué depuis Poll
+sera correctement enregistré puis affiché dans Result.
+
+La construction sans cache devra également être validée.
+
+---
+
+## 17. Diagnostic et dépannage
+
+### 17.1. Vérifier les images disponibles
+
+```bash
+docker image ls
+```
+
+### 17.2. Examiner les couches d'une image
+
+```bash
+docker history popeye-poll:1.0
+docker history popeye-worker:1.0
+docker history popeye-result:1.0
+```
+
+### 17.3. Inspecter une image
+
+```bash
+docker image inspect popeye-worker:1.0
+```
+
+### 17.4. Vérifier les conteneurs
+
+```bash
+docker ps
+docker ps -a
+```
+
+### 17.5. Consulter les logs
+
+Pour un conteneur existant :
+
+```bash
+docker logs NOM_DU_CONTENEUR
+```
+
+Après mise en place de Docker Compose :
+
+```bash
+docker compose ps
+docker compose logs
+docker compose logs -f
+```
+
+### 17.6. Contrôler les modifications Git
+
+```bash
+git status --short --branch
+git diff --stat
+git diff --check
+git ls-files --others --exclude-standard
+```
+
+Après sélection des fichiers :
+
+```bash
+git diff --cached --stat
+git diff --cached --check
+git diff --cached
+```
+
+### 17.7. Problèmes courants
+
+| Problème | Vérification |
+|---|---|
+| Image de base introuvable | Vérifier le tag avec docker manifest inspect |
+| Échec de pip | Vérifier requirements.txt et le réseau |
+| Échec Maven | Vérifier pom.xml et les dépendances |
+| Échec npm ci | Vérifier la cohérence du lockfile |
+| Permission denied | Vérifier UID, GID et permissions |
+| Connexion Redis impossible | Vérifier réseau, hôte et authentification |
+| Connexion PostgreSQL impossible | Vérifier configuration et disponibilité |
+| Aucun fichier Compose | Vérifier la présence de compose.yaml |
+| Port déjà utilisé | Vérifier les ports occupés sur l'hôte |
+
+### 17.8. Précautions
+
+Ne pas supprimer les conteneurs, images ou volumes
+appartenant à d'autres projets.
+
+Éviter les commandes globales de nettoyage sans avoir
+identifié précisément les ressources concernées.
+
+La suppression d'un volume PostgreSQL peut entraîner
+la perte des données persistantes.
+
+---
+
+## 18. Journal de développement
+
+### 1er décembre 2026 — Initialisation
+
+- [x] Analyse du sujet final Popeye.
+- [x] Préparation de la structure du projet.
+- [x] Configuration du dépôt Git.
+- [x] Création de la branche develop.
+- [x] Initialisation de la structure sur develop.
+- [x] Création de la branche feature/dockerfiles.
+- [x] Analyse des applications fournies.
+- [x] Analyse des dépendances et commandes de démarrage.
+- [x] Préparation du modèle de variables d'environnement.
+
+### 1er décembre 2026 — Construction Docker
+
+- [x] Création du Dockerfile Poll.
+- [x] Construction initiale de l'image Poll.
+- [x] Vérification des images Java.
+- [x] Création du Dockerfile Worker multi-stage.
+- [x] Construction initiale de l'image Worker.
+- [x] Création du Dockerfile Result.
+- [x] Construction initiale de l'image Result.
+- [x] Analyse des temps de construction.
+- [x] Comparaison des tailles des images.
+
+### 1er décembre 2026 — Optimisation
+
+- [x] Création de poll/.dockerignore.
+- [x] Création de worker/.dockerignore.
+- [x] Création de result/.dockerignore.
+- [x] Exclusion des caches Python.
+- [x] Exclusion des artefacts Maven locaux.
+- [x] Exclusion des dépendances Node.js locales.
+- [x] Exclusion des fichiers d'environnement locaux.
+
+### 1er décembre 2026 — Sécurisation
+
+- [x] Création du compte appuser pour Poll.
+- [x] Création du compte appuser pour Worker.
+- [x] Utilisation du compte node pour Result.
+- [x] Ajout des instructions USER.
+- [x] Vérification des utilisateurs non-root.
+- [x] Vérification des UID et GID.
+- [x] Vérification du paramètre des ports non privilégiés.
+- [x] Vérification des permissions principales.
+- [x] Inspection des métadonnées des trois images.
+- [x] Audit des Dockerfiles et Dockerignore.
+
+### Finalisation de la branche Dockerfiles
+
+- [x] Préparation de la documentation technique.
+- [x] Mise à jour du carnet de développement Notion.
+- [ ] Confirmation des reconstructions sans cache.
+- [ ] Contrôle final du README enregistré.
+- [ ] Vérification du diff Git.
+- [ ] Commit des sept fichiers.
+- [ ] Push de feature/dockerfiles.
+- [ ] Pull Request vers develop.
+- [ ] Intégration dans develop.
+
+---
+
+## 19. Feuille de route
+
+| Phase | Branche prévue | Statut |
+|---|---|---|
+| Initialisation | develop | Terminée |
+| Dockerfiles | feature/dockerfiles | Finalisation |
+| Orchestration | feature/compose | À réaliser |
+| Redis et PostgreSQL | feature/database-redis | À réaliser |
+| Validation Poll | feature/poll | À réaliser |
+| Validation Worker | feature/worker | À réaliser |
+| Validation Result | feature/result | À réaliser |
+| Tests d'intégration | test/integration | À réaliser |
+| Documentation finale | docs/readme | À réaliser |
+| Livraison stable | main | À réaliser |
+
+### Préparation de la soutenance
+
+Les points techniques à maîtriser sont :
+
+- Différence entre image et conteneur.
+- Fonctionnement des couches Docker.
+- Utilisation du cache de construction.
+- Différence entre CMD et ENTRYPOINT.
+- Construction multi-stage.
+- Différence entre JDK et JRE.
+- Différence entre npm install et npm ci.
+- Rôle du fichier .dockerignore.
+- Utilisateurs root et non-root.
+- Permissions Linux.
+- Différence entre EXPOSE et publication de port.
+- Réseaux et résolution DNS Docker.
+- Volumes et persistance.
+- Variables d'environnement et secrets.
+- Healthchecks, liveness et readiness.
+- Orchestration Docker Compose.
+- Construction et déploiement sans cache.
+
+---
+
+## 20. Références techniques
+
+### Docker
+
+- [Documentation Docker](https://docs.docker.com/)
+- [Référence Dockerfile](https://docs.docker.com/reference/dockerfile/)
+- [Multi-stage builds](https://docs.docker.com/build/building/multi-stage/)
+- [Docker Compose](https://docs.docker.com/compose/)
+- [Docker build context](https://docs.docker.com/build/concepts/context/)
+- [Docker Networking](https://docs.docker.com/engine/network/)
+- [Docker Volumes](https://docs.docker.com/engine/storage/volumes/)
+
+### Python
+
+- [Python](https://docs.python.org/3/)
+- [Flask](https://flask.palletsprojects.com/)
+- [Gunicorn](https://docs.gunicorn.org/)
+
+### Java
+
+- [Apache Maven](https://maven.apache.org/)
+- [Eclipse Temurin](https://adoptium.net/)
+
+### Node.js
+
+- [Node.js](https://nodejs.org/docs/)
+- [npm](https://docs.npmjs.com/)
+- [Express](https://expressjs.com/)
+- [Socket.IO](https://socket.io/docs/v4/)
+
+### Bases de données
+
+- [Redis](https://redis.io/docs/)
+- [PostgreSQL](https://www.postgresql.org/docs/)
+
+### Gestion de versions
+
+- [Git](https://git-scm.com/doc)
+- [Conventional Commits](https://www.conventionalcommits.org/)
+
+---
+
+**POPEYE — Epitech — 2026**
+
+Documentation technique maintenue progressivement
+pendant le développement du projet.
