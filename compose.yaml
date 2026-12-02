@@ -1,7 +1,11 @@
-
 name: popeye
 
 services:
+
+  # ==========================================
+  # REDIS — File d'attente des votes
+  # ==========================================
+
   redis:
     image: redis:8-alpine
 
@@ -26,6 +30,10 @@ services:
       timeout: 3s
       retries: 5
       start_period: 5s
+
+  # ==========================================
+  # POLL — Interface de vote
+  # ==========================================
 
   poll:
     build:
@@ -60,6 +68,73 @@ services:
       retries: 5
       start_period: 5s
 
+  # ==========================================
+  # POSTGRESQL — Stockage durable des votes
+  # ==========================================
+
+  postgres:
+    image: postgres:18-alpine
+
+    environment:
+
+      # Compte administrateur PostgreSQL
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+
+      # Compte Worker — Lecture et écriture
+      POSTGRES_WORKER_USER: ${POSTGRES_WORKER_USER:?POSTGRES_WORKER_USER is required}
+      POSTGRES_WORKER_PASSWORD: ${POSTGRES_WORKER_PASSWORD:?POSTGRES_WORKER_PASSWORD is required}
+
+      # Compte Result — Lecture seule
+      POSTGRES_RESULT_USER: ${POSTGRES_RESULT_USER:?POSTGRES_RESULT_USER is required}
+      POSTGRES_RESULT_PASSWORD: ${POSTGRES_RESULT_PASSWORD:?POSTGRES_RESULT_PASSWORD is required}
+
+      # Authentification des connexions réseau
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+
+      # Politique d'authentification à l'initialisation
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=trust"
+
+    volumes:
+
+      # Persistance compatible avec PostgreSQL 18
+      - postgres_data:/var/lib/postgresql
+
+      # Étape 1 — Initialisation du schéma SQL
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+
+      # Étape 2 — Initialisation des rôles et privilèges
+      - ./database/init-roles.sh:/docker-entrypoint-initdb.d/02-init-roles.sh:ro
+
+    healthcheck:
+
+      # Vérification SQL avec authentification réelle
+      test:
+        - CMD-SHELL
+        - >-
+          PGPASSWORD="$${POSTGRES_PASSWORD}"
+          psql
+          -h 127.0.0.1
+          -p 5432
+          -U "$${POSTGRES_USER}"
+          -d "$${POSTGRES_DB}"
+          -w
+          -v ON_ERROR_STOP=1
+          -Atqc "SELECT 1;"
+
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+
+# ==========================================
+# VOLUMES — Persistance des données
+# ==========================================
+
 volumes:
   redis_data:
     name: popeye_redis_data
+
+  postgres_data:
+    name: popeye_postgres_data
