@@ -1,3 +1,4 @@
+
 name: popeye
 
 services:
@@ -31,6 +32,7 @@ services:
       retries: 5
       start_period: 5s
 
+
   # ==========================================
   # POLL — Interface de vote
   # ==========================================
@@ -46,8 +48,12 @@ services:
       - "127.0.0.1:8081:80"
 
     environment:
+
+      # Connexion Redis
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+
+      # Options de vote
       OPTION_A: ${OPTION_A:-Ansible}
       OPTION_B: ${OPTION_B:-Chef}
       OPTION_C: ${OPTION_C:-Puppet}
@@ -63,10 +69,12 @@ services:
         - python
         - -c
         - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:80/readyz', timeout=2).close()"
+
       interval: 10s
       timeout: 3s
       retries: 5
       start_period: 5s
+
 
   # ==========================================
   # POSTGRESQL — Stockage durable des votes
@@ -128,13 +136,78 @@ services:
       retries: 5
       start_period: 30s
 
+
+  # ==========================================
+  # WORKER — Traitement des votes
+  # ==========================================
+
+  worker:
+    build:
+      context: ./worker
+      dockerfile: Dockerfile
+
+    image: popeye-worker:1.0
+
+    environment:
+
+      # Connexion Redis
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+
+      # Connexion PostgreSQL
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+
+      # Compte applicatif — Privilèges restreints
+      POSTGRES_USER: ${POSTGRES_WORKER_USER:?POSTGRES_WORKER_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_WORKER_PASSWORD:?POSTGRES_WORKER_PASSWORD is required}
+
+      # Configuration mémoire de la JVM
+      JAVA_TOOL_OPTIONS: "-Xms32m -Xmx128m"
+
+    # Limite mémoire du conteneur
+    mem_limit: 256m
+
+    # Redémarrage automatique en cas d'échec
+    restart: "on-failure:5"
+
+    # Attente des dépendances opérationnelles
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+    healthcheck:
+
+      # Vérification HTTP de la disponibilité applicative
+      test:
+        - CMD
+        - curl
+        - --fail
+        - --silent
+        - --show-error
+        - --max-time
+        - "3"
+        - http://127.0.0.1:80/readyz
+
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+
 # ==========================================
 # VOLUMES — Persistance des données
 # ==========================================
 
 volumes:
+
+  # Stockage persistant de la file Redis
   redis_data:
     name: popeye_redis_data
 
+  # Stockage persistant de PostgreSQL
   postgres_data:
     name: popeye_postgres_data
