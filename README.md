@@ -6,7 +6,7 @@
 - **Formation :** Epitech — Pre-MSc Informatique
 - **Module :** T-DOP-501
 - **Dépôt :** T-DOP-501-REN-5-1-popeye-5
-- **Dernière mise à jour :** 2 décembre 2026 — README V3 — Worker intégré
+- **Dernière mise à jour :** 3 décembre 2026 — README V3 — cinq services intégrés
 
 ![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=flat-square&logo=python&logoColor=white)
@@ -43,6 +43,7 @@
 21. [PostgreSQL — laboratoire et configuration V3](#21-postgresql--laboratoire-et-configuration-v3)
 22. [Préparation de la soutenance](#22-préparation-de-la-soutenance)
 23. [Worker Java — intégration, sécurité et résilience](#23-worker-java--intégration-sécurité-et-résilience)
+24. [Result — intégration et validation des cinq services](#24-result--intégration-et-validation-des-cinq-services)
 
 ---
 
@@ -82,16 +83,18 @@ Les trois images applicatives ont été construites.
 Le durcissement non-root et l'inspection de leurs principales
 permissions et métadonnées ont été réalisés.
 
-Compose déploie quatre services : Poll, Redis, Worker et PostgreSQL.
-La chaîne navigateur → Poll → Redis → Worker → PostgreSQL est validée,
-y compris la modification d’un vote. Result reste à intégrer ;
-la restitution complète dans son interface n’est pas encore validée.
-Les expériences PostgreSQL (jusqu’à 17.48) sont conservées en section 21 ;
-la phase Worker (17.52 et 18.1–18.11) est détaillée en section 23.
+Compose déploie les cinq services : Poll, Redis, Worker, PostgreSQL et Result.
+La première validation fonctionnelle de bout en bout est achevée :
+un vote navigateur est transmis, enregistré et affiché, puis modifié sans
+doublon avec actualisation automatique de Result (journal 19.14–19.15).
 
-Les résultats ci-dessous sont ceux consignés les 1er et 2 décembre 2026,
-rapprochés des fichiers actuels de `feature/worker`. Ils ne constituent pas
-une nouvelle exécution des expériences lors de cette consolidation.
+Les expériences PostgreSQL (jusqu’à 17.48) sont conservées en section 21,
+la phase Worker en section 23, et Result jusqu’à 19.15 en section 24.
+Les résultats consignés datent des 1er au 3 décembre 2026, rapprochés des
+fichiers actuels de `feature/result`. Cette consolidation ne rejoue pas les
+expériences. La validation fonctionnelle ne clôt pas la livraison globale :
+reconstruction finale sans cache, déploiement complet vierge, audit et
+limites connues restent à traiter.
 
 ---
 
@@ -120,8 +123,9 @@ flowchart LR
     RES -->|Résultats Socket.IO| U
 ```
 
-Le diagramme représente la cible complète. Les liens jusqu’à PostgreSQL
-sont validés ; les liens impliquant Result restent à intégrer.
+Le diagramme représente les cinq services désormais intégrés. Les échanges
+jusqu’à Result sont validés ; le client actuel utilise Socket.IO sur HTTP
+polling, sans preuve de transport WebSocket effectivement établi.
 
 ### 2.2. Fonctionnement
 
@@ -228,8 +232,8 @@ un nouveau téléchargement peut produire une autre révision.
 
 Cette arborescence représente les fichiers utiles au projet.
 
-Le fichier `compose.yaml` définit actuellement quatre services :
-`redis`, `poll`, `postgres` et `worker`.
+Le fichier `compose.yaml` définit actuellement cinq services :
+`redis`, `poll`, `postgres`, `worker` et `result`.
 
 Les dépendances locales, caches et artefacts de compilation
 ne doivent pas être versionnés.
@@ -237,6 +241,20 @@ ne doivent pas être versionnés.
 ---
 
 ## 5. Prérequis
+
+### Parcours de lancement
+
+1. Récupérer le dépôt et vérifier Docker/Compose avec les commandes ci-dessous.
+2. Préparer `.env` à partir du modèle sans écraser un fichier existant :
+   paramètres et génération locale des quatre secrets en section 13.
+3. Vérifier la disponibilité des ports locaux 8081 et 8082, puis suivre
+   le démarrage des cinq services en section 15.8.
+4. Ouvrir Poll sur 8081 et Result sur 8082 ; vérifier les sondes et la
+   cohérence SQL/Redis/affichage comme en sections 16 et 24.12.
+
+Les scripts d’initialisation SQL/ACL ne sont rejoués que sur un stockage
+vierge ; un volume existant exige une procédure de migration adaptée.
+Ne pas supprimer les volumes pour forcer une réinitialisation.
 
 ### Outils nécessaires
 
@@ -339,11 +357,12 @@ git pull --ff-only origin develop
 git switch -c feature/dockerfiles
 ```
 
-La branche de cette phase est `feature/worker`, créée après synchronisation
-de `develop` au merge PostgreSQL `7fa010a` (PR 3). La branche PostgreSQL
-avait été créée depuis `develop` après la PR 2 (`ad23c37`).
-La PR Worker reste à réaliser ; cette documentation n’effectue aucune
-opération de publication ni aucun changement de branche.
+La branche de cette phase est `feature/result`, créée depuis `develop`
+au merge Worker `6feb359` (PR 4). La PR PostgreSQL précédente avait été
+fusionnée au commit `7fa010a` (PR 3), après la PR 2 (`ad23c37`).
+La publication de la phase Result reste à réaliser après revue ; aucune
+opération de publication ni aucun changement de branche n’est effectué
+pendant cette consolidation.
 
 ### 6.5. Règles de propreté
 
@@ -762,6 +781,14 @@ Il n'est donc pas nécessaire de créer un compte supplémentaire.
 - Code applicatif principal appartenant à root.
 - Aucun mot de passe intégré au Dockerfile.
 
+### 9.8. Intégration et audit Result du 3 décembre
+
+Le Dockerfile précédent est conservé sans modification. Node.js 24.23.0,
+le processus PID 1 non-root, les dépendances installées et l’entrypoint
+ont été audités. Result utilise désormais le compte SQL `popeye_result`,
+la publication locale 8082 et un healthcheck fetch natif. Le runtime,
+la mémoire et les preuves de validation sont détaillés en section 24.
+
 ---
 
 ## 10. Construction des images
@@ -1066,7 +1093,7 @@ Aucun privilège supplémentaire n'est nécessaire
 pour cette raison dans ces environnements.
 
 Le démarrage réel non-root est confirmé pour Poll et Worker sous Compose ;
-Result reste à valider lors de son intégration.
+Le démarrage réel non-root de Result est également validé (section 24).
 
 ### 12.4. Vérification des permissions
 
@@ -1167,7 +1194,8 @@ Elle ne publie pas automatiquement ce port sur la machine
 hôte.
 
 Poll est publié par Compose sur `127.0.0.1:8081:80`.
-Result reste à intégrer ; Redis, PostgreSQL et Worker ne publient aucun port hôte.
+Result est publié sur `127.0.0.1:8082:80` ; Redis, PostgreSQL et Worker
+ne publient aucun port hôte.
 
 ### 12.8. Mesures de sécurité appliquées
 
@@ -1189,7 +1217,7 @@ Result reste à intégrer ; Redis, PostgreSQL et Worker ne publient aucun port h
 
 - [ ] Contrôle complet de l'absence de secrets dans Git.
 - [x] Reconstructions sans cache consignées le 1er décembre 2026.
-- [x] Démarrage réel non-root de Poll et Worker ; Result reste à valider en service.
+- [x] Démarrage réel non-root de Poll, Worker et Result validé.
 - [ ] Vérification récursive des permissions si nécessaire.
 - [ ] Isolation réseau des services.
 - [ ] Durcissement des options Docker Compose.
@@ -1256,6 +1284,12 @@ automatiquement toutes ses variables aux conteneurs.
 | `POSTGRES_DB` | Nom de la base |
 | `POSTGRES_USER` | Utilisateur PostgreSQL |
 | `POSTGRES_PASSWORD` | Mot de passe PostgreSQL |
+
+Pour Result, Compose alimente `POSTGRES_USER` et `POSTGRES_PASSWORD`
+avec `POSTGRES_RESULT_USER` et `POSTGRES_RESULT_PASSWORD` du fichier local.
+Le code Node.js reçoit ainsi le compte de lecture seule, sans secret admin.
+`NODE_OPTIONS="--max-old-space-size=128"` règle l’ancienne génération V8 ;
+la limite mémoire globale est définie séparément au niveau du service.
 
 ### 13.6. Vérification Git
 
@@ -1376,15 +1410,16 @@ encore prêt à traiter les opérations métier.
 | Worker | Redis et PostgreSQL |
 | Result | PostgreSQL SELECT 1 |
 
-Les sondes Compose de Redis, Poll, PostgreSQL et Worker sont configurées.
+Les sondes Compose des cinq services sont configurées.
 Worker vérifie Redis avec une connexion Jedis de sonde indépendante et
-PostgreSQL avec `dbConn.isValid(2)`. Result reste à intégrer.
+PostgreSQL avec `dbConn.isValid(2)`. Result utilise fetch natif Node.js
+sur `/readyz`, qui vérifie PostgreSQL avec `SELECT 1`.
 
 ---
 
 ## 15. Orchestration Docker Compose
 
-**Statut : Poll, Redis, Worker et PostgreSQL validés dans le périmètre documenté ; Result à intégrer.**
+**Statut : cinq services intégrés ; première validation fonctionnelle de bout en bout achevée, livraison globale encore à valider.**
 
 ### 15.1. Architecture cible
 
@@ -1426,9 +1461,9 @@ flowchart TB
 - [x] Initialiser PostgreSQL avec database/schema.sql.
 - [x] Configurer la persistance PostgreSQL.
 - [x] Intégrer Worker.
-- [ ] Intégrer Result.
-- [ ] Valider les cinq services ensemble.
-- [ ] Réaliser les tests de bout en bout.
+- [x] Intégrer Result. Première validation fonctionnelle (19.15).
+- [x] Valider les cinq services ensemble. Première validation fonctionnelle (19.15).
+- [x] Réaliser les tests de bout en bout. Première validation fonctionnelle (19.15).
 
 ### 15.3. Réseau
 
@@ -1453,10 +1488,9 @@ du cycle de vie des conteneurs.
 
 ### 15.5. Configuration Compose actuelle
 
-Statut : quatre services déployés. Configuration reproduite depuis `compose.yaml` :
+Statut : cinq services déployés. Configuration reproduite depuis `compose.yaml` :
 
 ```yaml
-
 name: popeye
 
 services:
@@ -1656,6 +1690,65 @@ services:
       start_period: 30s
 
 
+  # ==========================================
+  # RESULT — Visualisation des résultats
+  # ==========================================
+
+  result:
+    build:
+      context: ./result
+      dockerfile: Dockerfile
+
+    image: popeye-result:1.0
+
+    # Publication locale de l'interface web
+    ports:
+      - "127.0.0.1:8082:80"
+
+    environment:
+
+      # Connexion PostgreSQL
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+
+      # Compte applicatif — Lecture seule
+      POSTGRES_USER: ${POSTGRES_RESULT_USER:?POSTGRES_RESULT_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_RESULT_PASSWORD:?POSTGRES_RESULT_PASSWORD is required}
+
+      # Limitation de l'ancienne génération du heap V8
+      NODE_OPTIONS: "--max-old-space-size=128"
+
+    # Limite mémoire du conteneur
+    mem_limit: 256m
+
+    # Redémarrage automatique en cas d'échec
+    restart: "on-failure:5"
+
+    # Attente de PostgreSQL opérationnel
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    healthcheck:
+
+      # Vérification HTTP native Node.js sans dépendance supplémentaire
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:80/readyz',
+          {signal: AbortSignal.timeout(3000)})
+          .then(r => process.exit(r.ok ? 0 : 1))
+          .catch(() => process.exit(1))
+
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+
 # ==========================================
 # VOLUMES — Persistance des données
 # ==========================================
@@ -1682,11 +1775,15 @@ volumes:
 | appendfsync everysec | Compromis entre durabilité et performances |
 | REDISCLI_AUTH | Authentification du client Redis |
 | redis_data:/data | Persistance indépendante du conteneur |
-| build.context | Contextes dédiés à Poll et Worker |
+| build.context | Contextes dédiés à Poll, Worker et Result |
 | 127.0.0.1:8081:80 | Accès local à l'interface de vote |
-| service_healthy | Poll attend Redis ; Worker attend Redis et PostgreSQL |
+| service_healthy | Poll attend Redis ; Worker attend Redis/PostgreSQL ; Result attend PostgreSQL |
 | urllib.request | Sonde HTTP sans dépendance supplémentaire |
 | Variables obligatoires | Refus du déploiement si le secret est absent |
+| Result `POSTGRES_USER` / `POSTGRES_PASSWORD` | Variables alimentées par les valeurs du compte Result dédié |
+| `NODE_OPTIONS`, `mem_limit` | Limite de l’ancienne génération V8 et limite globale du conteneur |
+| fetch natif /readyz | Sonde Result sans installation de curl ni wget |
+| `on-failure:5` | Reprise après sortie en erreur pour Worker et Result ; distincte du healthcheck |
 
 ### 15.7. Réseau Docker
 
@@ -1710,7 +1807,11 @@ docker compose up -d --build --wait --wait-timeout 90
 docker compose ps -a
 ```
 
-Interface Poll : http://127.0.0.1:8081
+Interfaces : [Poll](http://127.0.0.1:8081) et [Result](http://127.0.0.1:8082).
+Le port 8082 ne peut pas être publié simultanément par Result LAB et
+Result principal ; vérifier l’occupant avant le déploiement.
+Le démarrage ci-dessus est une procédure volontaire, pas une commande
+exécutée pendant cette mise à jour documentaire.
 
 ### 15.9. Persistance Redis
 
@@ -1939,9 +2040,11 @@ unhealthy est ensuite observé dans le laboratoire PostgreSQL (23.8).
 | Permissions principales | Validé |
 | Métadonnées Docker | Validé |
 | Reconstruction sans cache des trois images | Validé le 1er décembre ; pas un test de bout en bout |
-| Démarrage des cinq services | À réaliser |
+| Démarrage des cinq services | Validé — journal 19.13–19.15 |
 | Navigateur → PostgreSQL via Poll/Redis/Worker | Validé — journal 18.11 |
-| Restitution de bout en bout avec Result | À réaliser |
+| Restitution de bout en bout avec Result | Validé avec polling et actualisation navigateur — journal 19.14–19.15 |
+| Result : compte dédié et SELECT seul | Validé — journal 19.5 |
+| Result : sondes natives, panne PostgreSQL et reprise | Validé dans les scénarios contrôlés — journal 19.2–19.3 et 19.10 |
 | Worker : INSERT, UPSERT, compte dédié, readiness | Validé — journal 18.5–18.6 |
 | Worker : reprises manuelles et redémarrage automatique | Validé dans les scénarios contrôlés — journal 18.7–18.9 |
 | Persistance PostgreSQL après recréation contrôlée | Validé — journal 17.22 |
@@ -1964,34 +2067,38 @@ Audit réalisé le 1er décembre 2026.
 Les six fichiers correspondent aux choix techniques
 documentés dans ce README.
 
-### 16.3. Validation globale restant à réaliser
+### 16.3. Première validation fonctionnelle et contrôles restants
 
-La chaîne navigateur → Poll → Redis → Worker → PostgreSQL et ses sondes
-sont validées. Les contrôles cochés ci-dessous correspondent à ce périmètre ;
-les cinq services devront être revérifiés ensemble lors de l’intégration de Result.
+La chaîne navigateur → Poll → Redis → Worker → PostgreSQL → Result est
+validée. Les contrôles cochés correspondent aux expériences consignées ;
+ils ne constituent ni un test de charge ni une reprise après perte complète du serveur.
 
-- [ ] Démarrer les cinq services.
-- [ ] Vérifier leur état.
-- [ ] Vérifier les endpoints `/healthz`.
-- [ ] Vérifier les endpoints `/readyz`.
+- [x] Démarrer les cinq services.
+- [x] Vérifier leur état.
+- [x] Vérifier les endpoints `/healthz`.
+- [x] Vérifier les endpoints `/readyz`.
 - [x] Accéder à l'interface Poll.
 - [x] Envoyer un vote.
 - [x] Vérifier sa transmission à Redis.
 - [x] Vérifier son traitement par Worker.
 - [x] Vérifier son enregistrement dans PostgreSQL.
-- [ ] Vérifier son affichage dans Result.
+- [x] Vérifier son affichage dans Result.
 - [x] Vérifier la modification d'un vote existant.
 - [ ] Vérifier la persistance après redémarrage.
 - [ ] Vérifier le redéploiement sans cache.
 
 ### 16.4. Critères de validation finale
 
-Le projet sera considéré comme fonctionnel lorsque
-les cinq services pourront être déployés localement
-avec Docker Compose et qu'un vote effectué depuis Poll
-sera correctement enregistré puis affiché dans Result.
+La première validation fonctionnelle des cinq services est achevée :
+un vote Poll est consommé par Worker, enregistré puis affiché dans Result,
+et un changement de choix est propagé sans nouvelle ligne pour le même votant.
+Le contrôle final croise SQL, file Redis vide, navigateur et cinq états healthy.
 
-La construction sans cache devra également être validée.
+La livraison complète reste à vérifier : reconstruction finale sans cache,
+déploiement intégral sur volumes vierges, sécurité, sauvegardes durables,
+procédure d’arrêt/reprise et limites fonctionnelles connues. Les builds
+sans cache historiques restent des preuves datées, pas une validation finale
+réexécutée après tous les ajouts Compose.
 
 ---
 
@@ -2194,8 +2301,23 @@ La suite PostgreSQL est documentée en section 21.
 - Intégration principale puis validation navigateur a → c : trois lignes
   finales, file vide, quatre services healthy.
 - Documentation Worker consolidée ici à partir de 17.52 et 18.1–18.11.
-- PR Worker et intégration Result restent à réaliser. Les modifications
-  techniques déjà présentes dans l’espace de travail sont conservées.
+- À cette clôture Worker, PR et intégration Result restaient à réaliser ;
+  leur suite historique est documentée ci-dessous.
+
+### 3 décembre 2026 — Result et validation des cinq services
+
+- Fusion Worker : PR 4, commits technique `96525d3`, documentation `96720e6`,
+  merge `6feb359` ; synchronisation puis ouverture de `feature/result`.
+- Audit Node.js, dépendances, entrypoint, V8 et mémoire ; choix d’une sonde native.
+- Ajout technique Result : `compose.yaml`, 59 insertions sans suppression,
+  sans changement du Dockerfile ni du code applicatif (journal 19.4 et 19.15).
+- Réutilisation du LAB Worker, preuve Engine.IO/Socket.IO sur polling,
+  INSERT/UPSERT puis panne PostgreSQL et reprise de Result/Worker.
+- Arrêt du seul Result LAB pour libérer 8082, puis déploiement principal ciblé.
+- Test navigateur SaltStack puis Puppet du même votant : SQL final A1/B1/C2,
+  total 4, file vide, affichage actualisé et cinq services healthy (19.15).
+- Documentation Result consolidée ici ; revue, publication et PR Result restent
+  à préparer séparément. Aucun volume n’a été supprimé.
 
 ## 19. Feuille de route
 
@@ -2239,7 +2361,7 @@ La suite PostgreSQL est documentée en section 21.
 - [x] Migration non destructive du cluster principal.
 - [ ] Sauvegarde durable externalisée et procédure de reprise complète.
 - [x] Connexion depuis le véritable Worker avec compte dédié.
-- [ ] Connexion depuis la véritable application Result.
+- [x] Connexion depuis la véritable application Result avec compte dédié.
 
 ### Phase 5 — Worker
 
@@ -2252,19 +2374,25 @@ La suite PostgreSQL est documentée en section 21.
 - [x] Un redémarrage automatique Docker, puis attente Java et reprise.
 - [x] Intégration principale et chaîne navigateur → PostgreSQL validées.
 - [x] Documentation Worker consolidée jusqu’à 18.11.
-- [ ] Revue et Pull Request Worker vers develop.
+- [x] Pull Request Worker 4 fusionnée dans develop (`6feb359`).
 
 ### Phase 6 — Result
 
-- [ ] Intégration dans Compose.
-- [ ] Connexion PostgreSQL.
-- [ ] Publication de l'interface web.
-- [ ] Healthcheck.
-- [ ] Validation des résultats.
+- [x] Audit Node.js, dépendances, entrypoint, V8 et mémoire.
+- [x] Intégration Compose avec compte PostgreSQL en lecture seule.
+- [x] Publication locale 8082 et sonde HTTP native Node.js.
+- [x] Limites mémoire et redémarrage on-failure:5.
+- [x] Laboratoire isolé, ACL et connexion réelle contrôlées.
+- [x] Handshake Engine.IO et événements Socket.IO via polling.
+- [x] Pannes PostgreSQL, reprise Result et récupération Worker observées.
+- [x] Intégration principale des cinq services et validation métier finale.
+- [x] Documentation consolidée jusqu’à 19.15.
+- [ ] Revue et publication de la phase Result / PR vers develop.
+- [ ] Arrêt gracieux, fraîcheur de l’affichage et arrondis à traiter selon périmètre.
 
 ### Phase 7 — Validation finale
 
-- [ ] Tests de bout en bout.
+- [x] Première validation fonctionnelle de bout en bout (19.15).
 - [ ] Audit de sécurité.
 - [ ] Validation des secrets.
 - [ ] Construction complète sans cache.
@@ -2282,11 +2410,12 @@ La suite PostgreSQL est documentée en section 21.
 | Dockerfiles | Réalisés ; Worker enrichi avec curl |
 | Poll / Redis / PostgreSQL | Intégrés et validés dans les périmètres consignés |
 | Worker | Intégré et techniquement validé |
-| Documentation Worker | Consolidée ; à relire avant publication |
-| Pull Request Worker | À réaliser |
-| Result | Dockerfile réalisé, intégration à effectuer |
+| Documentation Worker | Publiée historiquement au commit 96720e6 ; connaissances conservées |
+| Pull Request Worker | Fusionnée — PR 4, merge 6feb359 |
+| Result | Intégré, lecture seule et première validation métier achevées |
+| Documentation / PR Result | Documentation consolidée ; revue et publication à réaliser |
 | Isolation réseau avancée | À effectuer ; réseau bridge partagé actuellement |
-| Validation finale | Cinq services, environnement vierge, charge et livraison à préparer |
+| Validation finale | Fonctionnel à cinq services ; reconstruction complète, environnement vierge et livraison encore à préparer |
 
 ## 20. Références techniques
 
@@ -2340,7 +2469,7 @@ jusqu’à **17.48 incluse**, au 2 décembre 2026. Le
 [guide Notion 0.0.6](https://app.notion.com/p/4137c14284a181a09047fa5e539926ff?pvs=204)
 a été consulté avant le cahier. Les sections antérieures du journal
 décrivent des états intermédiaires ; 17.48 clôt le laboratoire PostgreSQL.
-L’état après intégration du Worker est présenté en section 23 ; les tableaux
+Les intégrations Worker puis Result sont présentées en sections 23 et 24 ; les tableaux
 ci-dessous restent des preuves datées de la phase précédente.
 
 | Périmètre | État attesté |
@@ -2352,7 +2481,7 @@ ci-dessous restent des preuves datées de la phase précédente.
 | Donnée témoin principale | `lab-persistence-001`, vote `b` |
 | Comptes | Admin `popeye`, `popeye_worker`, `popeye_result`, LOGIN et SCRAM |
 | Réseau | TCP avec SCRAM ; TLS désactivé ; aucun port PostgreSQL publié |
-| Applications restantes à la clôture PostgreSQL | Worker et Result alors absents de Compose ; Worker intégré depuis (section 23) |
+| Applications restantes à la clôture PostgreSQL | Worker et Result alors absents de Compose ; Worker et Result intégrés depuis (sections 23–24) |
 
 Les cinq conteneurs healthy de la clôture comprennent **trois services
 principaux et deux laboratoires PostgreSQL**. Ce ne sont pas les cinq
@@ -2678,7 +2807,7 @@ noms **attendus par son code** : Worker doit recevoir `POSTGRES_USER` et
 ces mêmes noms alimentés par les variables Result. Ajouter uniquement
 `POSTGRES_WORKER_USER` à Worker ne suffirait pas. Les connexions réelles des
 applications étaient alors à tester ; Worker est désormais validé (23.5),
-Result reste à intégrer.
+Result est désormais intégré et connecté avec son rôle propre (24.5).
 
 ### 21.11. Script Bash d’initialisation automatique
 
@@ -2866,12 +2995,12 @@ qui peut exposer les secrets interpolés ; préférer les champs ciblés.
 
 ### 21.15. Limites et prochaines intégrations
 
-- Worker est désormais intégré avec compte dédié et sonde (section 23).
-  Intégrer Result avec sa propre identité, ses dépendances et sa supervision.
-- Tester navigateur → Poll → Redis → Worker → PostgreSQL → Result, ainsi
-  que modification du vote et reprise des dépendances.
-- Worker est désormais connecté en JDBC avec son rôle propre ; tester
-  ensuite Result depuis son vrai conteneur. Les premières validations SQL
+- Worker et Result sont désormais intégrés avec comptes dédiés et sondes
+  (sections 23–24) ; conserver ces séparations lors des prochaines évolutions.
+- Première validation navigateur → Result et modification du vote achevée
+  (19.15) ; élargir les essais de reprise et de déploiement final.
+- Worker et Result sont désormais connectés depuis leurs vrais conteneurs
+  avec leurs rôles propres. Les premières validations SQL
   utilisaient notamment psql depuis le conteneur PostgreSQL.
 - Définir une sauvegarde durable hors machine et une procédure de reprise
   complète ; conserver les archives existantes en attendant.
@@ -2912,7 +3041,7 @@ Points à savoir expliquer et démontrer dans le périmètre déjà validé :
 2. Justifier le multi-stage Java, le lockfile Node, les utilisateurs non-root
    et la propriété root des fichiers ; distinguer privilèges Linux et SQL.
 3. Décrire le chemin du vote et identifier les liens déjà testés et ceux
-   qui dépendent encore de Result, après validation du Worker.
+   désormais validés jusqu’à Result et distinguer la livraison globale restante.
 4. Expliquer DNS de service, IP dynamiques, réseau bridge et absence de
    publication des ports Redis/PostgreSQL ; bridge ne signifie pas réseau internal.
 5. Comparer RDB, AOF everysec et WAL PostgreSQL, leurs finalités et limites.
@@ -3109,6 +3238,116 @@ expériences et leurs limites figurent en section 23.
     de charge contrôlé ni mesure répétée de débit, latence et saturation.
     Elles décrivent l’environnement observé sans prouver une capacité en production.
 
+### 22.2. Questions Result et validation des cinq services
+
+Ces questions complètent les chapitres précédents sans remplacer les
+questions Docker, PostgreSQL ou Worker.
+
+1. **Quel est le rôle de Result ?** Il lit PostgreSQL avec un compte dédié,
+   agrège les votes et les diffuse aux navigateurs. Il ne consomme pas Redis
+   et n’écrit pas les votes ; Worker reste le composant d’écriture. L’absence
+   de nouveaux messages n’empêche pas Result de lire les données déjà persistées.
+
+2. **Node.js, V8 et libuv ?** Node.js fournit le runtime et ses API, V8 exécute
+   JavaScript et gère les objets du heap, libuv contribue à la boucle
+   d’événements et aux I/O asynchrones. Le code JavaScript principal traite
+   ses callbacks dans la boucle ; une longue opération synchrone peut la bloquer.
+
+3. **Pourquoi npm ci --omit=dev ?** npm ci installe conformément au lockfile
+   et échoue si les manifestes ne sont pas cohérents ; --omit=dev évite les
+   dépendances de développement installées. Copier les manifestes avant
+   le code rend cette étape réutilisable en cache lorsque seul le code change.
+
+4. **Pourquoi aucun curl dans Result ?** Le runtime Node.js audité fournit
+   fetch et AbortSignal.timeout. La sonde native vérifie le véritable
+   endpoint HTTP sans installer un client supplémentaire. Le comportement
+   positif 200 et négatif réseau/503 a été testé avant l’application réelle.
+
+5. **Que vérifie response.ok ?** fetch peut résoudre sa promesse avec une
+   réponse 503. response.ok n’est vrai que pour un statut HTTP 2xx ; la sonde
+   quitte alors en 0, sinon en 1. Le catch couvre notamment les erreurs
+   réseau et l’annulation par délai, distinctes d’un simple statut HTTP reçu.
+
+6. **Pourquoi old-space 128 Mio et conteneur 256 Mio ?** L’option borne
+   l’ancienne génération V8, pas tout le heap ni les allocations natives.
+   Le heap limit total observé était 131 Mio. La limite cgroup de 256 Mio
+   conserve une marge pour le reste, à confirmer en charge et avec les sondes.
+
+7. **Heap et RSS sont-ils comparables ?** Le heap contient les objets gérés
+   par V8 ; RSS mesure les pages résidentes du processus, y compris d’autres
+   composants. Un maximum de heap n’est pas une consommation effective.
+   La mémoire cgroup comporte encore un autre périmètre de comptabilisation.
+
+8. **Comment Result peut-il lire sans écrire ?** CONNECT autorise la base,
+   USAGE le schéma et SELECT la table. Les droits effectifs d’écriture ont
+   été contrôlés faux par has_table_privilege, et la session réelle a été
+   identifiée en popeye_result. L’administrateur et Worker restent séparés.
+
+9. **Pourquoi Result attend-il seulement PostgreSQL ?** Sa fonction immédiate
+   dépend de la lecture SQL, pas d’un accès direct à Redis ou Worker.
+   depends_on conditionne le démarrage piloté par Compose ; il ne rend pas
+   les autres composants continuellement disponibles après ce démarrage.
+
+10. **Comment les scores sont-ils calculés ?** GROUP BY vote rassemble les
+    lignes par option, COUNT(id) les compte car id est non nul. Le serveur
+    complète les options absentes par zéro puis émet une chaîne JSON dans
+    scores. Le navigateur parse cette chaîne et met à jour son affichage.
+
+11. **HTTP, WebSocket et Socket.IO sont-ils équivalents ?** Non : Socket.IO
+    fournit des événements au-dessus d’Engine.IO, lequel gère session et
+    transport. HTTP long polling ou WebSocket peuvent transporter les paquets.
+    Ici le frontend force polling ; le handshake propose WebSocket sans
+    démontrer un upgrade effectif.
+
+12. **Quelle preuve protocolaire possédons-nous ?** Handshake Engine.IO v4
+    en polling, connexion au namespace, message Welcome! et quatre scores
+    A2/B2/C2/D2. Les scores bruts après les mutations à neuf/dix votes ne
+    sont pas fournis. La preuve navigateur finale complète le volet métier,
+    sans inventer une capture brute absente.
+
+13. **Pourquoi les 25 % initiaux ne suffisaient-ils pas ?** Le frontend
+    initialise lui-même ses pourcentages à 25 %. Un affichage équilibré seul
+    pourrait donc être un état par défaut. Les événements reçus, les totaux
+    et les changements asymétriques ont permis de vérifier des données réelles.
+
+14. **Que s’est-il passé pendant la panne PostgreSQL ?** Result a redémarré
+    une fois puis est resté vivant dans les retries initiaux, avec healthz
+    200 et readyz 503. Après retour de la base, il s’est reconnecté et est
+    redevenu healthy sans relance manuelle ; l’erreur fatale initiale exacte
+    n’avait pas été capturée.
+
+15. **Pourquoi Worker est-il resté non prêt après le retour SQL ?** Sa
+    connexion métier précédente était invalide et son attente Redis ne la
+    remplaçait pas. Une injection contrôlée a déclenché l’erreur SQL, puis
+    la reprise automatique et le retraitement. La remise en file est cohérente
+    avec le code et les logs ; son état intermédiaire n’a pas été capturé ici.
+
+16. **Quel défaut de pourcentage a été constaté ?** A/B/C sont arrondis,
+    puis D est calculé par différence à 100. Trois votes A1/B1/C1 produisent
+    D1 % sans vote D. C’est un artefact du frontend, pas une ligne SQL
+    supplémentaire, et aucun correctif de code n’a été réalisé ici.
+
+17. **Comment démontrer le bout en bout ?** Corréler deux votes d puis c du
+    même votant, les traitements Worker, SQL final A1/B1/C2, file vide et
+    affichage automatique A25/B25/C50/D0. Les cinq services healthy et les
+    sondes complètent la preuve, sans être suffisants à eux seuls.
+
+18. **Un code 137 prouve-t-il un OOM ?** Non. Result LAB avait OOMKilled
+    false ; un SIGKILL après délai d’arrêt est probable, mais non démontré.
+    L’arrêt gracieux reste à investiguer. Il faut croiser code, événements
+    mémoire et historique des signaux plutôt qu’attribuer une cause unique.
+
+19. **Pourquoi la livraison globale n’est-elle pas terminée ?** Le succès
+    métier à cinq services ne valide pas toute la charge, les pannes brutales,
+    le déploiement complet vierge, les sauvegardes externes, la sécurité ou
+    l’arrêt gracieux. La reconstruction finale sans cache et la revue restent à faire.
+
+20. **Pourquoi une page visible ne prouve-t-elle pas la fraîcheur des données ?**
+    Pendant la panne, les anciens scores pouvaient rester affichés sans
+    indicateur visible de déconnexion. Il faut vérifier état de connexion,
+    sondes, données SQL et réception de nouveaux scores pour conclure à une
+    information à jour. Ajouter un indicateur serait une amélioration future.
+
 ## 23. Worker Java — intégration, sécurité et résilience
 
 ### 23.1. Sources, technologies et rôle
@@ -3126,7 +3365,8 @@ la suite de la roadmap est fondée sur les limites connues et Notion.
 Worker relie la file Redis à PostgreSQL. Il n’affiche pas les résultats :
 il consomme les messages JSON et écrit les votes avec une requête préparée.
 La chaîne validée est **Navigateur → Poll → Redis → Worker → PostgreSQL**.
-Result Node.js reste à intégrer dans Compose pour compléter la restitution.
+À cette clôture Worker, Result Node.js restait à intégrer. Cette étape
+est désormais validée dans la phase suivante (section 24).
 
 | Technologie | Version ou observation | Fonction |
 |---|---|---|
@@ -3696,7 +3936,8 @@ l’UPSERT du second a modifié cette troisième ligne, sans en créer une quatr
 
 Les pourcentages par option sont arrondis (somme affichée 99,99 %).
 La file Redis finale est vide. La chaîne navigateur → PostgreSQL est
-validée ; aucune interface Result opérationnelle n’est revendiquée.
+validée dans cette expérience du 2 décembre. L’interface Result est ensuite
+validée le 3 décembre (section 24).
 
 ### 23.12. Ressources et avertissements connus
 
@@ -3861,4 +4102,647 @@ Comparer identité JDBC, file et résultats SQL est plus probant qu’un simple
 précédentes, la ligne attendue et l’absence de doublon dans un contexte
 synthétique. Ne pas exposer les mots de passe ou vérificateurs SCRAM.
 
-**POPEYE — Epitech — 2026 — README V3 — Worker intégré**
+## 24. Result — intégration et validation des cinq services
+
+### 24.1. Sources, périmètre et état consolidé
+
+Cette phase croise les fichiers existants de `feature/result`, les résultats
+fournis et le [cahier de laboratoire POPEYE](https://app.notion.com/p/4287c14284a1817b9b58e3957c2354c9?pvs=204),
+chapitre 19 jusqu’à **19.15**, le 3 décembre 2026. La pièce jointe de demande
+s’interrompt au début du scénario PostgreSQL ; les sections ultérieures du
+cahier complètent les preuves de reprise et de validation finale.
+La numérotation disponible du cahier présente des sauts : aucune expérience
+manquante n’est inventée pour les combler.
+
+| Périmètre | État attesté à la clôture 19.15 |
+|---|---|
+| Principal | Poll, Redis, Worker, PostgreSQL, Result healthy |
+| Interfaces | Poll `127.0.0.1:8081`, Result `127.0.0.1:8082` |
+| Connexion SQL Result | Rôle dédié `popeye_result`, lecture seule sur votes |
+| Chaîne métier | Deux votes successifs du même nouvel utilisateur, INSERT puis UPSERT |
+| État SQL final | A1 / B1 / C2 / D0, total 4 |
+| File Redis finale | `LLEN votes=0` |
+| Affichage final | 4 votes, A25 % / B25 % / C50 % / D0 %, actualisation automatique confirmée |
+| Livraison globale | Reconstruction finale sans cache et déploiement complet vierge à valider |
+
+Le chantier technique ajoute **59 lignes dans compose.yaml, sans suppression**
+(19.4 et 19.15). Le Dockerfile Result et le code applicatif restent inchangés.
+Ce chiffre décrit le diff technique de l’intégration, pas la taille du diff
+README de cette consolidation. Aucune commande de publication ni expérience
+runtime n’est exécutée pendant la rédaction.
+
+### 24.2. Architecture Node.js, Express et navigateur
+
+| Fichier ou composant | Rôle |
+|---|---|
+| `result/server.js` | Serveur HTTP Express, client PostgreSQL, agrégation périodique, Socket.IO et endpoints de santé |
+| `result/views/index.html` | Structure de la page, libellés, pourcentages, total et chargement des scripts |
+| `result/views/app.js` | Client Socket.IO, réception des scores, calcul des pourcentages et mise à jour AngularJS |
+| `result/views/stylesheets/style.css` | Présentation des résultats |
+| `package.json` | Dépendances déclarées et commandes npm |
+| `package-lock.json` | Arbre de dépendances verrouillé pour npm ci |
+| Express | Routes HTTP et exposition des ressources statiques |
+| `pg` | Client PostgreSQL Node.js, ici un `pg.Client` unique |
+| `async` | Tentatives de connexion initiale à la base |
+| Socket.IO / Engine.IO | Événements et transport de la communication navigateur/serveur |
+
+Versions installées relevées : Express 5.2.1, async 3.2.6, pg 8.23.0,
+Socket.IO 4.8.4. Le lockfile inspecté est de version 3 et comporte 105 entrées,
+racine incluse. Les plages déclarées dans package.json (section 9) et les
+versions exactes installées sont deux niveaux de description différents.
+
+Le serveur crée le serveur HTTP et lui attache Socket.IO. Il démarre l’écoute
+sur le port 80 et lance la connexion PostgreSQL avec `async.retry` :
+jusqu’à 1000 tentatives initiales espacées de 1000 ms, auxquelles s’ajoute
+la durée de chaque tentative. Ce n’est donc pas une garantie de délai
+maximal exact à 1000 secondes. Après connexion, `dbClient` est affecté et
+l’agrégation démarre :
+
+```sql
+SELECT vote, COUNT(id) AS count
+FROM votes
+GROUP BY vote;
+```
+
+La clé primaire rend id non nul : COUNT(id) compte ici les lignes de chaque
+choix, comme COUNT(*) sur ce schéma. Les absences de groupe sont complétées
+par zéro pour a/b/c/d dans l’objet JavaScript. Le pilote retourne les comptes
+convertis ensuite en nombres par le code. `scores` transporte cet objet
+sous forme de **chaîne JSON**, parsée par le navigateur.
+
+Après chaque requête réussie, le serveur émet `scores` à ses clients, puis
+programme la prochaine requête avec `setTimeout(..., 1000)`. L’intervalle
+réel inclut requête, callbacks et attente : ce n’est ni une mesure à la
+milliseconde près, ni une notification PostgreSQL déclenchée par chaque vote.
+Une erreur de connexion établie ou une erreur d’agrégation entraîne
+`process.exit(1)` dans le code fourni.
+
+Le client `views/app.js` écoute `message`, puis `scores`, parse le JSON et
+met à jour le scope AngularJS avec `$scope.$apply`. Il calcule total,
+pourcentages et dimensions des blocs colorés. Les libellés de l’interface
+Result sont fixes : les variables OPTION_A à OPTION_D de Poll ne sont pas
+transmises automatiquement à cette page.
+
+#### V8, event loop et libuv
+
+V8 exécute JavaScript, compile/optimise le code et gère le heap et son GC.
+La boucle d’événements Node.js organise callbacks, timers et notifications
+asynchrones. Le code JavaScript principal n’exécute pas plusieurs callbacks
+en parallèle dans une même boucle ; une opération synchrone longue peut
+bloquer la progression des requêtes et des sondes.
+
+libuv fournit des mécanismes de boucle d’événements et d’I/O multiplateformes.
+Les sockets peuvent attendre des événements sans bloquer toute la boucle ;
+certaines opérations sont déléguées à des threads. Cela ne signifie ni que
+toute opération Node.js utilise le pool de threads, ni que tout le processus
+est composé d’un seul thread. Les requêtes pg sont asynchrones du point de
+vue JavaScript et les scores sont envoyés lorsque leurs promesses aboutissent.
+
+#### HTTP, polling, WebSocket, Engine.IO et Socket.IO
+
+| Terme | Ce qu’il décrit |
+|---|---|
+| HTTP classique | Requête suivie d’une réponse, par exemple GET / pour le HTML |
+| HTTP long polling | Requêtes de réception pouvant rester en attente de données, puis renouvelées |
+| WebSocket | Transport bidirectionnel persistant après son établissement |
+| Engine.IO | Session de transport, handshake, paquets et heartbeat ; peut utiliser polling ou WebSocket |
+| Socket.IO | Événements, namespaces et autres mécanismes applicatifs au-dessus d’Engine.IO |
+
+Socket.IO n’est pas simplement un serveur WebSocket brut. Un événement
+`scores` peut être livré via polling. Le client fourni **force**
+`transports:['polling']` : ce choix observé dans le fichier explique le
+transport utilisé. L’offre d’upgrade WebSocket dans le handshake serveur
+ne prouve pas qu’une communication WebSocket a ensuite été établie.
+La lecture SQL périodique du serveur et le long polling de transport sont
+également deux mécanismes distincts.
+
+### 24.3. Dockerfile, dépendances et runtime
+
+Le Dockerfile de la section 9.3 conserve la base `node:24-slim` et le
+répertoire `/app`. `NODE_ENV=production` indique le contexte d’exécution ;
+`npm ci --omit=dev` installe l’arbre conforme au lockfile en omettant les
+dépendances de développement sur disque. Le rôle de npm ci et sa différence
+avec npm install sont conservés en 9.5. Le lockfile fait foi pour l’installation,
+mais ne fige pas à lui seul la base Docker mutable ni tous les composants système.
+
+Les manifestes sont copiés avant le code pour réutiliser la couche des
+dépendances lorsque seuls server.js ou les ressources changent. Les copies
+explicites intègrent le serveur et views. `.dockerignore` exclut notamment
+node_modules local, caches, couverture, logs et fichiers .env du contexte
+Result : les modules sont installés dans l’image et les secrets restent hors
+contexte. `.gitignore` et `.dockerignore` ont des finalités différentes.
+
+`USER node` utilise le compte existant UID/GID 1000. Les fichiers restent
+lisibles sans besoin de les modifier. `EXPOSE 80` décrit le port ; la
+publication locale est définie par Compose. Le paramètre réseau observé
+`ip_unprivileged_port_start=0` permet cette écoute non-root dans notre
+environnement, sans généraliser à tous les hôtes.
+
+| Audit de l’image Result | Version ou valeur observée |
+|---|---|
+| Base système de l’image auditée | Debian 12 |
+| Node.js | 24.23.0 |
+| npm | 11.21.3 |
+| V8 | 13.6.233.17-node.66 |
+| libuv | 1.52.1 |
+| OpenSSL | 3.5.9 |
+| Undici | 7.30.2 |
+| Taille de l’image auditée | 356 797 759 octets |
+| Utilisateur | node, UID/GID 1000 |
+| curl / wget | Absents, aucune installation nécessaire pour la sonde choisie |
+
+Ces versions sont celles du runtime inspecté ; node:24-slim est un tag
+mutable. OpenSSL est une bibliothèque cryptographique disponible ; sa
+présence ne prouve pas l’activation TLS pour la connexion PostgreSQL.
+Undici est le client HTTP utilisé par le fetch natif de cette version Node.js.
+
+L’entrypoint officiel `/usr/local/bin/docker-entrypoint.sh` peut préfixer
+`node` si le premier argument est une option ou une commande non exécutable/
+inconnue, puis termine par `exec`. Avec `CMD ["node", "server.js"]`, le
+processus est donc Node.js sans shell intermédiaire persistant. Le contrôle
+runtime a relevé PID 1 avec cmdline `node server.js` ; `/proc/1/comm`
+affichait `MainThread`. Ce nom de thread ne contredit pas la commande réelle.
+PID 1 reçoit les signaux ; cela ne prouve pas que le code traite correctement
+un arrêt gracieux, qui reste une limite observée du LAB.
+
+### 24.4. Heap V8, RSS et limite conteneur
+
+| Notion | Signification |
+|---|---|
+| Heap V8 | Zones d’objets JavaScript gérées par V8 |
+| Young generation | Zone adaptée aux allocations récentes, souvent de courte durée |
+| Old generation | Objets ayant survécu et allocations de plus longue durée |
+| GC | Récupération des objets devenus inaccessibles ; ne gère pas toute la mémoire du processus |
+| RSS | Pages du processus résidentes en RAM, au-delà du seul heap JavaScript |
+| Mémoire native / externe | Bibliothèques, stacks, code, buffers et allocations hors heap V8 |
+| Buffers / ArrayBuffers | Données pouvant peser sur la mémoire externe ; les compteurs ne se somment pas naïvement |
+| Cgroup | Comptabilisation et limite des processus du conteneur par le noyau |
+
+`--max-old-space-size=128` limite **l’ancienne génération**, pas exactement
+tout le heap ni toute la mémoire Node.js. Le heap total maximal V8 peut
+donc être supérieur à 128 Mio. Les allocations natives, Buffers, stacks et ressources chargées ajoutent
+des coûts hors de cette seule ancienne génération.
+
+| Expérience de diagnostic | Résultat observé |
+|---|---|
+| Sans limite explicite du conteneur | Heap limit 2 348 810 240 octets (2240 Mio), RSS environ 42,62 Mio |
+| Conteneur limité à 256 Mio, sans NODE_OPTIONS | Heap V8 maximal 259 Mio, RSS environ 42,47 Mio |
+| Avec `NODE_OPTIONS=--max-old-space-size=128` | Heap V8 maximal 131 Mio, RSS environ 42,53 Mio |
+| Limite cgroup | 268 435 456 octets |
+| Événements mémoire pendant ces diagnostics | Tous à zéro dans les relevés |
+
+Le heap maximal **259 Mio** observé sous limite Docker de 256 Mio ne doit
+pas être transformé en recommandation : une limite ergonomique annoncée
+par V8 n’est pas une garantie que l’ensemble du processus tient dans le
+cgroup. Elle n’est pas non plus une allocation effective déjà consommée.
+La combinaison retenue est :
+
+```yaml
+# Sous environment du service Result
+NODE_OPTIONS: "--max-old-space-size=128"
+# Propriété du service, hors environment
+mem_limit: 256m
+```
+
+Le fragment illustre les deux niveaux ; leur emplacement exact figure en
+15.5. La marge entre ancienne génération et conteneur laisse de la place
+aux autres zones, sans garantir l’absence d’OOM sous toute charge. Une
+sonde `node -e` lance un second processus Node.js dans le même conteneur ;
+sa consommation est aussi comptabilisée et doit être considérée.
+
+`process.memoryUsage()` fournit un instantané du processus qui l’appelle ;
+`v8.getHeapStatistics()` décrit le heap du moteur V8 de ce processus, pas
+la consommation de toute l’infrastructure. RSS et memory.current ont des
+règles de comptabilisation différentes et ne sont pas directement comparables.
+Les mesures ci-dessus concernent des processus de diagnostic, pas un profil
+continu du serveur Result sous charge.
+
+Une erreur d’allocation V8 et un OOM Kill ne sont pas interchangeables.
+Le noyau peut tuer un processus lorsque la limite cgroup ne peut plus être
+respectée. Vérifier `OOMKilled` et `memory.events` plutôt que déduire un
+OOM d’un simple code 137. Aucun OOM n’est enregistré dans les scénarios
+Result consignés. Ces essais restent ponctuels, sans benchmark de charge.
+
+### 24.5. Compose, dépendances et moindre privilège
+
+La configuration exacte est intégrée en 15.5 ; elle ajoute Result sans
+modifier les services précédents ni les deux volumes existants :
+
+| Paramètre | Choix et justification |
+|---|---|
+| build / image | Contexte ./result, Dockerfile existant, tag popeye-result:1.0 |
+| Publication | `127.0.0.1:8082:80`, accès local à l’interface |
+| PostgreSQL | DNS `postgres`, port interne 5432, base obligatoire |
+| Identité | `POSTGRES_USER` alimenté par POSTGRES_RESULT_USER |
+| Secret | `POSTGRES_PASSWORD` alimenté par POSTGRES_RESULT_PASSWORD |
+| Mémoire | NODE_OPTIONS old-space 128 Mio, mem_limit 256 Mio |
+| Reprise | `restart: "on-failure:5"` |
+| Dépendance | PostgreSQL avec `condition: service_healthy` |
+| Sonde | HTTP readiness par fetch natif Node.js |
+
+Result lit les votes en base ; il ne lit ni Redis ni l’état interne Worker.
+Il ne dépend donc pas directement de ces deux services pour démarrer ou
+servir des scores déjà présents. Leur indisponibilité peut empêcher de
+nouveaux votes d’arriver sans rendre impossible la lecture des anciens.
+Aucun volume Result n’est nécessaire : son code est dans l’image, ses
+résultats sont recalculés depuis PostgreSQL et le stockage durable reste
+centralisé dans le volume SQL. Les logs sont consultables via Docker.
+
+Les variables `${VARIABLE:?message}` font échouer la configuration si la
+valeur est vide ou absente. Le fichier .env est ignoré par Git ; ni ce
+fichier ni l’environnement d’un conteneur ne constituent un coffre-fort.
+Un accès privilégié Docker permet d’obtenir des informations sensibles.
+
+#### Séparation des comptes et validation SQL
+
+| Identité | Fonction et droits utiles |
+|---|---|
+| Administrateur `popeye` | Administration du cluster ; jamais utilisé comme compte applicatif Result |
+| `popeye_worker` | CONNECT, USAGE, SELECT/INSERT/UPDATE sur votes |
+| `popeye_result` | CONNECT, USAGE, SELECT ; aucune écriture sur votes |
+
+En 19.5, `has_table_privilege` a confirmé pour Result : SELECT vrai,
+INSERT/UPDATE/DELETE/TRUNCATE faux. Il s’agit du contrôle des droits effectifs,
+complété par les tests négatifs historiques de la phase PostgreSQL.
+
+```sql
+SELECT
+  has_table_privilege('popeye_result', 'public.votes', 'SELECT') AS can_select,
+  has_table_privilege('popeye_result', 'public.votes', 'INSERT') AS can_insert,
+  has_table_privilege('popeye_result', 'public.votes', 'UPDATE') AS can_update,
+  has_table_privilege('popeye_result', 'public.votes', 'DELETE') AS can_delete,
+  has_table_privilege('popeye_result', 'public.votes', 'TRUNCATE') AS can_truncate;
+```
+
+`pg_stat_activity` a montré la connexion réelle Result en `popeye_result`,
+IP LAB `172.23.0.5`, état idle, attente ClientRead. Worker apparaissait
+séparément en `popeye_worker`, application PostgreSQL JDBC Driver.
+Ces IP varient selon les recréations. ClientRead signifie que PostgreSQL
+attend une nouvelle requête du client, cohérent entre deux agrégations.
+
+L’authentification TCP s’appuie sur SCRAM-SHA-256 et la politique HBA de la
+phase PostgreSQL. SCRAM ne chiffre pas tout le trafic ; aucune preuve
+nouvelle de chiffrement TLS n’est revendiquée pour Result.
+
+### 24.6. Healthcheck natif et états de santé
+
+Le contrôle réutilise le runtime déjà présent, sans ajouter curl ou wget :
+
+```javascript
+fetch('http://127.0.0.1:80/readyz',
+      {signal: AbortSignal.timeout(3000)})
+  .then(r => process.exit(r.ok ? 0 : 1))
+  .catch(() => process.exit(1));
+```
+
+`fetch` effectue la requête ; `AbortSignal.timeout(3000)` l’annule après
+trois secondes. Une réponse HTTP 503 est une réponse reçue, pas nécessairement
+un rejet de la promesse : `response.ok` vérifie le statut 2xx. Le code
+quitte avec 0 sur succès, 1 sur statut non réussi ou erreur réseau/timeout.
+Cette logique est exécutée par `node -e` en forme CMD dans la sonde Compose.
+
+| Paramètre | Valeur et rôle |
+|---|---|
+| interval | 10 s entre les contrôles selon la planification Docker |
+| timeout | 5 s pour l’exécution complète de la sonde |
+| retries | 5 échecs consécutifs avant unhealthy |
+| start_period | 30 s de tolérance initiale des échecs ; un succès peut établir healthy avant le terme |
+
+Le délai HTTP de trois secondes laisse une marge sous le timeout Docker
+de cinq secondes. Les tests synthétiques du 19.2–19.3 ont validé :
+
+| Situation | Code retour |
+|---|---:|
+| Serveur simulé répondant 200 | 0 |
+| Serveur absent / connexion impossible | 1 |
+| Serveur simulé répondant 503 | 1 |
+
+Puis l’application réelle a répondu HTTP 200 sur `/healthz`, `/readyz` et `/`.
+`healthz` confirme le fonctionnement du serveur HTTP ; `readyz` exige
+`dbClient` et un `SELECT 1` réussi. Cela vérifie une dépendance disponible
+à l’instant du contrôle, pas l’exactitude des scores affichés.
+
+Un conteneur running peut être starting, healthy ou unhealthy. Pendant la
+reprise de Result, healthz restait à 200 alors que readyz était à 503.
+Le passage unhealthy ne déclenche pas automatiquement un redémarrage avec
+on-failure : cette politique exige une sortie non nulle du processus.
+L’erreur métier fatale et l’état de sonde sont deux mécanismes distincts.
+
+### 24.7. Laboratoire réutilisé et premières preuves
+
+Le LAB Worker existant a été réutilisé : projet indépendant, réseau dédié,
+volumes Redis/PostgreSQL indépendants, override redéfinissant leurs noms
+physiques et contrôle des montages réels. Le cluster
+`7714724326373240870` et les huit votes synthétiques de la phase Worker
+ont été vérifiés avant ajout de Result. Le principal gardait ses trois votes.
+Un nom de projet seul ne suffit toujours pas si `name:` fixe les volumes.
+
+Result a été lancé seul dans le LAB, sans reconstruction ni relance des
+dépendances, avec les options `--no-build --no-deps --wait`. Durée totale :
+**5,915 s**, quatre services LAB healthy (Redis, PostgreSQL, Worker, Result).
+La publication 8082 était alors celle du LAB ; elle ne pouvait pas encore
+être utilisée simultanément par le principal.
+
+La base LAB contenait A2/B2/C2/D2, total huit, et la file était vide.
+Le navigateur affichait huit votes et 25 % par option. Comme l’interface
+initialise aussi ses pourcentages à 25 % sans scores, cette seule répartition
+équilibrée ne suffisait pas à prouver la réception des données ; les tests
+protocolaires puis les modifications asymétriques ont complété la preuve.
+
+La consommation observée de Result était 45,36 Mio sur 256 Mio (17,72 %),
+CPU 0,35 %, 11 tâches/threads, RestartCount 0 et OOMKilled false.
+La limite cgroup était 268 435 456 octets et les événements mémoire étaient
+à zéro. Ces mesures n’incluent pas les autres services ni un test de charge.
+
+### 24.8. Engine.IO, Socket.IO, INSERT et UPSERT
+
+En 19.8, un client de diagnostic a effectué un handshake **Engine.IO v4**
+via `transport=polling`. Le paquet d’ouverture proposait une mise à niveau
+vers WebSocket et indiquait :
+
+| Paramètre | Valeur observée |
+|---|---:|
+| pingInterval | 25 000 ms |
+| pingTimeout | 20 000 ms |
+| maxPayload | 1 000 000 octets |
+
+La connexion au namespace Socket.IO a réussi ; le client a reçu `message`
+contenant `Welcome!`, puis quatre événements `scores` contenant la chaîne
+JSON A2/B2/C2/D2. Aucun identifiant de session Engine.IO n’est conservé ici.
+Les délais ping concernent le heartbeat de la session, pas la fréquence
+des requêtes SQL. Une proposition d’upgrade n’est pas une capture WebSocket.
+
+Tests synthétiques effectués sur ce même LAB :
+
+| Étape | Votes SQL | File finale | Conclusion |
+|---|---|---:|---|
+| Référence | A2/B2/C2/D2, total 8 | 0 | Données avant essai vérifiées |
+| Nouveau `lab-result-001`, choix a | A3/B2/C2/D2, total 9 | 0 | Message Redis consommé et INSERT Worker |
+| Même identifiant, choix c | A2/B2/C3/D2, total 9 | 0 | UPSERT Worker, aucun doublon de ligne |
+
+Les identifiants `lab-*` sont synthétiques. Le principal est resté inchangé,
+avec trois votes et aucun de ces identifiants LAB. Worker est l’auteur des
+écritures ; Result les lit seulement. L’UPSERT repose sur la PK id, INSERT
+pour un nouvel id puis ON CONFLICT DO UPDATE avec EXCLUDED.vote si id existe.
+Il ne garantit toujours pas une livraison exactly-once des événements.
+
+La capture ultérieure du LAB avec neuf votes affichait A22/B22/C33/D23 %,
+conforme à la méthode d’arrondi du frontend. En revanche, les événements
+`scores` bruts après les mutations n’ont pas été fournis à cette étape.
+La preuve brute disponible porte sur huit votes ; ne pas la présenter
+comme une capture des scores à neuf ou dix votes. La validation navigateur
+principale de 19.14–19.15 apporte ensuite la preuve d’actualisation métier.
+
+### 24.9. Panne PostgreSQL et reprise Result/Worker
+
+#### Arrêt contrôlé et attente Result (19.10)
+
+Avant la panne, le LAB comportait neuf votes, file vide, Result healthy
+RestartCount 0 et Worker healthy RestartCount 1 (essai antérieur).
+PostgreSQL a été arrêté proprement en 0,350 s, code de sortie zéro.
+Result a redémarré une fois ; **l’erreur initiale exacte n’a pas été capturée**.
+Son code quitte sur erreur de connexion établie ou d’agrégation ; les logs
+après redémarrage montraient des tentatives `ENOTFOUND postgres` pendant
+l’indisponibilité. Ne pas transformer ce diagnostic observé en une erreur
+d’authentification supposée.
+
+| Phase du relevé LAB | Result | HTTP /healthz | HTTP /readyz | RestartCount |
+|---|---|---:|---:|---:|
+| Avant panne | healthy | 200 | 200 | 0 |
+| Sept mesures pendant reprise | starting puis unhealthy | 200 | 503 | 1 stable |
+| Après retour PostgreSQL | healthy | 200 | 200 | 1 stable |
+
+Le FailingStreak est passé par 2, 3, 4, puis unhealthy à 5 et jusqu’à 8.
+Result restait un processus vivant dans ses tentatives initiales de
+connexion. OOMKilled était false. La page navigateur conservait ses anciens
+résultats et ne présentait pas d’indicateur de fraîcheur visible : un écran
+encore affiché ne prouve donc pas que la connexion métier est opérationnelle.
+
+PostgreSQL a été rétabli en 5,851 s. Result a journalisé `Connected to db`
+puis est redevenu healthy **sans relance manuelle** ; sept mesures suivantes
+ont confirmé HTTP 200/200, RestartCount 1 et absence d’OOM. Le cluster,
+les neuf votes et le choix c du vote synthétique étaient conservés.
+
+#### Worker resté unhealthy et récupération (19.12)
+
+Worker était encore vivant mais non prêt après le retour de PostgreSQL :
+healthz 200, readyz 503, FailingStreak 49, RestartCount 1. La session SQL
+Worker n’était plus visible dans le contrôle effectué. Cela est cohérent
+avec sa connexion JDBC existante invalide ; il ne crée pas automatiquement
+une nouvelle connexion métier tant qu’il reste dans l’attente Redis.
+
+Un nouveau message synthétique c a été injecté après contrôle de la file
+vide. Les logs ont montré un premier traitement, puis
+`PSQLException: This connection has been closed` dans prepareStatement/
+updateVote, un redémarrage Java, les reconnexions Redis/PostgreSQL et un
+second traitement du même id. Le code et les logs sont cohérents avec une
+remise en file LPUSH, mais **l’état intermédiaire LLEN=1 n’a pas été capturé**
+pour cette expérience, contrairement au laboratoire Worker 18.8.
+
+Après reprise : Worker healthy, RestartCount 2, OOMKilled false, file vide ;
+SQL A2/B2/C4/D2, total dix et une seule ligne pour l’id de récupération.
+Les quatre services LAB étaient healthy, Result readyz 200, principal
+inchangé. Cette expérience valide la récupération dans ce scénario précis,
+sans prouver exactly-once ou un comportement sûr pour tout crash.
+L’événement `scores` brut à dix votes et sa capture navigateur après reprise
+n’ont pas été fournis : cette preuve reste explicitement absente.
+
+### 24.10. Déploiement principal et état des ressources
+
+Pour libérer le port 8082, **seul Result LAB** a été arrêté, sans suppression
+des volumes ni arrêt des trois autres services LAB. L’arrêt a pris 10,368 s,
+code **137**, `OOMKilled=false` et StopSignal vide. Un SIGKILL après délai
+Docker est probable, mais la cause exacte n’est pas démontrée. Un arrêt
+gracieux de Result n’est donc pas revendiqué ; le problème ne doit pas être
+masqué par une attribution automatique à la mémoire.
+
+Après contrôle de la libération du port et de la référence principale
+(A1/B1/C1, total trois, file vide), Result a été lancé seul :
+
+```bash
+docker compose up -d --no-build --no-deps --wait --wait-timeout 60 result
+```
+
+Cette commande documente le déploiement volontaire ; elle n’est pas rejouée
+par la rédaction. Durée observée : **5,943 s**, Result healthy, cinq services
+principaux healthy. Les identifiants des quatre conteneurs précédents étaient
+inchangés. Logs : serveur port 80, connexion base réussie ; interface,
+healthz et readyz HTTP 200.
+
+| Instantané principal à l’intégration Result | Mémoire | CPU |
+|---|---:|---:|
+| Poll | 24,5 Mio | 0,05 % |
+| PostgreSQL | 20,45 Mio | 0,09 % |
+| Redis | 3,676 Mio | 0 % |
+| Result | 22,82 Mio | 0,33 % |
+| Worker | 43,61 Mio | 4,18 % |
+| Somme mémoire des cinq conteneurs | 115,056 Mio | — |
+
+Result représentait 8,91 % de ses 256 Mio, Worker 17,04 % de ses 256 Mio.
+Result : compte node, limite 268 435 456 octets, on-failure:5,
+RestartCount 0 et OOMKilled false. Hôte : 7,6 Gio RAM, environ 1,8 Gio
+disponibles, swap environ 3,2/4 Gio avec 848 Mio libres dans le relevé.
+Ces valeurs sont arrondies et proviennent d’un instantané ; les autres LAB
+et processus hôte sont exclus de la somme des cinq conteneurs. Elles ne
+constituent pas un benchmark ni une comparaison causale avec les mesures Worker.
+
+### 24.11. Validation métier finale et défaut d’arrondi
+
+Le test de bout en bout principal a utilisé une session navigateur privée,
+sans publier l’identifiant réel de votant :
+
+1. Référence SQL A1/B1/C1, total trois, file vide.
+2. Nouveau vote SaltStack `d` : Worker a traité le message ; navigateur Result
+   à quatre votes, 25 % par option.
+3. Changement du **même** votant vers Puppet `c` : second traitement Worker ;
+   navigateur à quatre votes, A25/B25/C50/D0 %.
+4. L’utilisateur a confirmé l’actualisation automatique sans rechargement.
+5. Le contrôle final 19.15 depuis la racine du dépôt a confirmé SQL par
+   connexion TCP authentifiée `popeye_result`, file vide, cinq états healthy,
+   readiness Poll et Result, et configuration Compose valide.
+
+| Résultat SQL final | Votes |
+|---|---:|
+| a | 1 |
+| b | 1 |
+| c | 2 |
+| d | 0 (aucune ligne de groupe d) |
+| Total | 4 |
+
+Le premier choix crée une quatrième ligne ; le second la modifie par UPSERT.
+L’affichage final correspond à SQL, sans doublon et sans exposer de données
+individuelles. Cela achève la **première validation fonctionnelle des cinq
+services**, distincte de la validation complète de livraison.
+
+Des contrôles intermédiaires avaient échoué dans un nouveau terminal situé
+dans HOME, avec une fonction Bash de séance absente. Ils n’établissaient
+pas une panne applicative. Le retour dans le dépôt et l’emploi de commandes
+psql directes ont fourni les preuves finales sans nouveau vote et sans
+modification applicative.
+
+#### Arrondi connu du frontend
+
+Le code arrondit A, B et C à l’entier, puis calcule D par
+`100 - A - B - C`. Pour trois voix A1/B1/C1, il affiche A33/B33/C33/**D1 %**,
+alors que SaltStack n’a aucun vote. Pour certains comptes, le résidu peut
+même être négatif ; c’est une possibilité déduite du calcul, pas un résultat
+négatif observé dans les expériences. Sans vote, le code affiche 25 % chacun
+et « No votes yet » : ce pourcentage est un état visuel par défaut, pas
+quatre groupes SQL contenant des votes.
+
+Le tableau LAB neuf votes A22/B22/C33/D23 % découle du même résidu.
+Ce défaut de représentation est documenté sans modifier le frontend fourni.
+La validation finale à quatre votes A1/B1/C2 donne des pourcentages exacts
+et ne prouve donc pas que le défaut d’arrondi est corrigé.
+
+### 24.12. Exploitation et diagnostics sans secrets
+
+Depuis la racine du dépôt, après configuration locale décrite en section 13 :
+
+```bash
+docker compose config --quiet
+docker compose ps -a
+docker compose exec -T result id
+docker compose exec -T result cat /proc/1/cmdline
+docker compose exec -T result cat /sys/fs/cgroup/memory.max
+docker compose exec -T result cat /sys/fs/cgroup/memory.current
+docker compose exec -T result cat /sys/fs/cgroup/memory.events
+docker stats --no-stream
+curl -fsS http://127.0.0.1:8082/healthz
+curl -fsS http://127.0.0.1:8082/readyz
+```
+
+Le curl de ces deux dernières commandes est **celui de l’hôte**, pas une
+dépendance requise dans l’image. `/proc/1/cmdline` sépare les arguments par
+NUL. Pour la sonde interne exacte et un diagnostic V8 distinct du serveur :
+
+```bash
+docker compose exec -T result node -e "fetch('http://127.0.0.1:80/readyz',{signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+docker compose exec -T result node -e "console.log(require('node:v8').getHeapStatistics().heap_size_limit); console.log(process.memoryUsage())"
+docker inspect "$(docker compose ps -a -q result)" \
+  --format 'Status={{.State.Status}} Exit={{.State.ExitCode}} OOM={{.State.OOMKilled}} Restarts={{.RestartCount}}'
+docker inspect "$(docker compose ps -a -q result)" \
+  --format 'Memory={{.HostConfig.Memory}} Restart={{json .HostConfig.RestartPolicy}}'
+docker inspect "$(docker compose ps -q result)" --format '{{json .State.Health}}'
+docker compose logs --tail 50 result
+```
+
+La commande V8 crée un **nouveau processus** dans le conteneur ; elle ne
+mesure pas directement le heap vivant du serveur PID 1. Les nombres doivent
+être interprétés selon ce contexte. Les champs inspectés évitent de sortir
+tout l’environnement. Les logs Result peuvent contenir des détails de
+connexion en cas d’erreur : ne pas les publier sans revue et masquage.
+
+Pour vérifier l’agrégation avec les variables du compte Result déjà présentes
+dans le service PostgreSQL, sans afficher le secret :
+
+```bash
+docker compose exec -T postgres sh -c '
+  PGPASSWORD="$POSTGRES_RESULT_PASSWORD" psql -X -w \
+    -h postgres -U "$POSTGRES_RESULT_USER" -d "$POSTGRES_DB" \
+    -v ON_ERROR_STOP=1 \
+    -c "SELECT current_user; SELECT vote, COUNT(*) AS total FROM public.votes GROUP BY vote ORDER BY vote;"
+'
+docker compose exec -T redis redis-cli LLEN votes
+```
+
+Dans une session d’administration autorisée, la requête suivante contrôle
+les identités connectées sans sortir de vérificateur de mot de passe :
+
+```sql
+SELECT usename, application_name, client_addr, state,
+       wait_event_type, wait_event
+FROM pg_stat_activity
+WHERE usename IN ('popeye_worker', 'popeye_result');
+```
+
+Les commandes doivent viser le bon projet ; pour le LAB, reprendre les
+options -p/-f et l’override connus. Ne pas réutiliser un nom de volume fixe
+sans vérifier les montages. Une liste Redis vide ne démontre pas à elle
+seule la réussite SQL : croiser SQL, logs masqués, état de santé et affichage.
+Ne pas afficher les identifiants réels des votants, les SID Engine.IO, .env,
+une configuration résolue complète ou les vérificateurs SCRAM.
+
+### 24.13. Limites et suites à valider
+
+- La preuve protocolaire brute porte sur Engine.IO/Socket.IO **polling**,
+  aux huit votes initiaux ; aucune capture de WebSocket effective ni de scores
+  bruts à dix votes n’est disponible. Le client fourni force polling.
+- L’actualisation navigateur finale est confirmée, mais aucun indicateur de
+  fraîcheur ne signale la conservation d’anciens scores pendant une panne.
+- L’arrondi D par résidu peut afficher une valeur sans vote ; aucun correctif
+  applicatif n’est apporté dans cette consolidation.
+- Result LAB s’est arrêté avec code 137 sans OOM ; l’arrêt gracieux et la
+  gestion des signaux du code restent à investiguer.
+- La récupération PostgreSQL/Worker est démontrée pour l’arrêt contrôlé décrit,
+  pas pour toute panne brutale ni une livraison exactly-once (voir 23.10).
+- La page dépend du chargement externe d’AngularJS 1.4.5 depuis un CDN ;
+  l’autonomie hors ligne et l’audit de ses dépendances ne sont pas validés.
+- Les libellés Result sont fixes et le CORS HTTP est permissif dans le code ;
+  ces constats doivent entrer dans l’audit final selon le périmètre retenu.
+- Limites mémoire et mesures RSS restent ponctuelles ; charge, concurrence,
+  saturation et épuisement des reprises automatiques ne sont pas couverts.
+- La publication est limitée au loopback. Isolation réseau avancée, politique
+  TLS et gestion de secrets de production restent des améliorations futures.
+- Reconstruction globale finale sans cache, déploiement complet vierge,
+  sauvegarde externe/restauration de reprise, revue et livraison restent à valider.
+
+### 24.14. Références de vérification Result
+
+- Sources locales : [`server.js`](result/server.js),
+  [`app.js`](result/views/app.js), [`index.html`](result/views/index.html),
+  [`package.json`](result/package.json), [`package-lock.json`](result/package-lock.json),
+  [`Dockerfile`](result/Dockerfile), [`.dockerignore`](result/.dockerignore),
+  [`compose.yaml`](compose.yaml).
+- Documentation de référence : [Node.js](https://nodejs.org/docs/latest-v24.x/api/),
+  [V8 dans Node.js](https://nodejs.org/docs/latest-v24.x/api/v8.html),
+  [npm ci](https://docs.npmjs.com/cli/v11/commands/npm-ci),
+  [Socket.IO](https://socket.io/docs/v4/),
+  [protocole Engine.IO](https://socket.io/docs/v4/engine-io-protocol/),
+  [node-postgres](https://node-postgres.com/).
+
+Ces liens servent à approfondir les mécanismes ; les résultats datés
+propres au projet proviennent des fichiers et du cahier, sans nouvelle
+expérience prétendue pendant la consolidation.
+
+**POPEYE — Epitech — 2026 — README V3 — cinq services intégrés**
