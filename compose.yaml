@@ -198,6 +198,65 @@ services:
       start_period: 30s
 
 
+  # ==========================================
+  # RESULT — Visualisation des résultats
+  # ==========================================
+
+  result:
+    build:
+      context: ./result
+      dockerfile: Dockerfile
+
+    image: popeye-result:1.0
+
+    # Publication locale de l'interface web
+    ports:
+      - "127.0.0.1:8082:80"
+
+    environment:
+
+      # Connexion PostgreSQL
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+
+      # Compte applicatif — Lecture seule
+      POSTGRES_USER: ${POSTGRES_RESULT_USER:?POSTGRES_RESULT_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_RESULT_PASSWORD:?POSTGRES_RESULT_PASSWORD is required}
+
+      # Limitation de l'ancienne génération du heap V8
+      NODE_OPTIONS: "--max-old-space-size=128"
+
+    # Limite mémoire du conteneur
+    mem_limit: 256m
+
+    # Redémarrage automatique en cas d'échec
+    restart: "on-failure:5"
+
+    # Attente de PostgreSQL opérationnel
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    healthcheck:
+
+      # Vérification HTTP native Node.js sans dépendance supplémentaire
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:80/readyz',
+          {signal: AbortSignal.timeout(3000)})
+          .then(r => process.exit(r.ok ? 0 : 1))
+          .catch(() => process.exit(1))
+
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+
 # ==========================================
 # VOLUMES — Persistance des données
 # ==========================================
