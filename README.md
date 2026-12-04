@@ -37,8 +37,11 @@ docker compose up -d --no-build --wait --wait-timeout 120
 Attendez la réussite du setup avant la dernière commande. **Le script prépare
 la configuration et construit les images ; il ne démarre pas les conteneurs.**
 La dernière commande les crée/démarre et attend leur état de santé.
-Le nouveau setup reste à valider fonctionnellement, manuellement après le merge ;
-les résultats historiques de construction ne prouvent pas ce nouveau parcours.
+Ce parcours a été exécuté avec succès manuellement le **4 décembre 2026**,
+après la PR #9, depuis un nouveau clone de **main au commit `5e3853f`**.
+Le test utilisait `COMPOSE_PROJECT_NAME=popeye-evaluation`, sur la machine
+de développement avec images de base déjà locales ; ce n’est pas un test
+sur un deuxième ordinateur. Voir le [bilan de validation](#validation-technique-du-parcours-automatisé).
 
 Ouvrez ensuite les deux interfaces sur la machine qui exécute Docker :
 
@@ -46,7 +49,7 @@ Ouvrez ensuite les deux interfaces sur la machine qui exécute Docker :
 - **Result : [http://localhost:8082](http://localhost:8082)**
 
 Pour vérifier les cinq services puis, lorsque vous avez terminé, arrêter
-et retirer les conteneurs/réseaux en conservant les volumes et les votes :
+et retirer les conteneurs/réseaux en conservant les volumes :
 
 ```bash
 docker compose ps
@@ -95,21 +98,49 @@ reste disponible comme **alternative**, sans obligation de le refaire après
 un setup réussi. Après le démarrage rapide, passez directement au [premier vote](#11-voter)
 ou aux [vérifications facultatives](#12-vérifications-techniques-facultatives).
 
+## Validation technique du parcours automatisé
+
+Tests manuels du **4 décembre 2026**, sur `main`, commit **`5e3853f`** après
+la PR #9 : Ubuntu 24.04.2 LTS, HP ProBook 440 G6, 8 Go de RAM,
+Docker 29.8.2 et Compose 5.5.1.
+
+- Nouveau clone GitHub et quatre commandes du README exécutés avec succès.
+- Quatre secrets générés automatiquement ; .env en mode 600 et ignoré par Git ;
+  configuration Compose acceptée.
+- Builds séquentiels sans cache : Poll **13,6 s**, Worker **58 s**, Result **8,6 s**.
+- Trois réseaux et deux volumes neufs ; cinq services healthy en **environ 13 s**,
+  endpoints `/readyz` opérationnels et affichage observé de **25 % par option**.
+- `docker compose down` a retiré cinq conteneurs et trois réseaux, en gardant
+  les deux volumes ; redémarrage réussi en **environ 12 s**.
+- Deuxième setup réussi : contenu du .env **strictement conservé**, confirmé
+  par comparaison SHA-256 ; deuxième build : Poll **12,3 s**, Worker **54 s**,
+  Result **8,3 s**, soit **74,6 s** au total, puis cinq services
+  healthy après application des nouvelles images.
+
+Le projet `popeye-evaluation` a été sélectionné avec **COMPOSE_PROJECT_NAME**
+pour isoler les volumes historiques. Les images de base étaient déjà locales
+et le test a eu lieu sur la machine de développement, pas sur un autre
+ordinateur. La conservation des volumes est confirmée, mais **la persistance
+effective des votes n’est pas affirmée sans comparaison explicite avant/après**.
+L’affichage 25 % est une observation d’interface, pas une preuve suffisante
+à lui seul des comptes SQL. Ces essais ne sont pas un audit de sécurité exhaustif
+ni une garantie de durée sur toutes les machines.
+
 Docker exécute chaque service dans un **conteneur**, un environnement préparé
 pour cette application. **Docker Compose** lit `compose.yaml` et lance les
 cinq services ensemble. Vous n’avez pas à installer Python, Java, Node.js,
 Redis ou PostgreSQL sur votre ordinateur.
 
-**Branche d’évaluation : `main`.** Le parcours ci-dessous cible la version
-contenant `setup.sh` après intégration de l’amélioration. Le nouveau setup
-n’a pas encore été validé fonctionnellement ; sa validation manuelle sera
-réalisée après le merge. Les validations historiques de l’application ne
-valent pas validation de ce nouveau script.
+**Branche d’évaluation : `main`.** Référence validée pour le parcours
+automatisé : commit `5e3853f`, après le merge de la PR #9. Les résultats
+consignés ici sont ceux des tests manuels communiqués ; leur consignation
+documentaire ne les réexécute pas.
 
 ## Sommaire
 
 - [Démarrage rapide](#démarrage-rapide)
 - [Ce que prépare setup.sh](#ce-que-prépare-setupsh)
+- [Validation technique du parcours automatisé](#validation-technique-du-parcours-automatisé)
 - [Installation manuelle — alternative au setup](#installation-manuelle--alternative-au-setup)
 
 1. [Préparer son ordinateur](#1-préparer-son-ordinateur)
@@ -741,8 +772,9 @@ comme premier réflexe.
 Le parcours local sur volumes/réseaux neufs et les trois builds sans cache
 ont été validés le 4 décembre 2026 sur la machine de développement, avec
 `.env` existant et bases Docker déjà locales. Ce n’est pas une validation
-sur un deuxième ordinateur, ni un test fonctionnel du nouveau setup.sh.
-Ce dernier reste à valider manuellement après le merge. Le système ne garantit pas exactly-once ;
+sur un deuxième ordinateur. Le setup a depuis été validé manuellement sur
+main `5e3853f` après la PR #9, dans les conditions et limites du bilan ci-dessus.
+Le système ne garantit pas exactly-once ;
 les sondes ne redémarrent pas seules un conteneur ; SCRAM n’est pas le
 chiffrement de tout le trafic et la segmentation n’est pas un pare-feu
 orienté entre tous les services. L’arrêt avec Tini est amélioré, sans

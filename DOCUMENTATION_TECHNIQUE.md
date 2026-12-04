@@ -28,9 +28,9 @@ l’historique. Elles se comprennent sans accès aux sources Notion privées.
 PostgreSQL, Worker, Result puis réseau, avec leurs états datés. Le chapitre
 26 décrit la configuration finale du commit `3aaf3e6`. Une ancienne limite
 ou commande rapportée comme historique n’est pas automatiquement la
-configuration actuelle. La section 27 décrit ensuite `fix/quick-start` :
-setup.sh et volumes préfixés par projet, sans validation fonctionnelle du
-nouveau setup à ce stade. Les anciens états de livraison restent des repères
+configuration actuelle. La section 27 décrit ensuite l’amélioration développée sur l’ancienne branche `fix/quick-start`, intégrée à `main` par la PR #9 :
+setup.sh et volumes préfixés par projet, puis la validation manuelle sur
+main `5e3853f` après la PR #9 (27.6). Les anciens états de livraison restent des repères
 historiques, pas le statut de la présente amélioration.
 
 ## Sommaire
@@ -120,12 +120,13 @@ testées sur volumes/réseaux neufs dans un LAB local, avec .env existant et
 bases Docker déjà disponibles. Ce n’est pas une validation sur un second ordinateur.
 
 Les résultats des 1er au 4 décembre 2026 sont conservés comme preuves
-historiques du runtime, notamment au commit `3aaf3e6`. La présente mise à
-jour concerne `fix/quick-start` dans le clone d’évaluation : setup.sh prépare
+historiques du runtime, notamment au commit `3aaf3e6`. L’amélioration développée sur
+l’ancienne branche `fix/quick-start` est livrée sur `main` après la PR #9 : setup.sh prépare
 la configuration et les images, et Compose nomme désormais les volumes
-par projet. Aucun test fonctionnel du nouveau setup n’est revendiqué ;
-les opérations Git et la validation manuelle après merge restent à la charge
-du mainteneur (section 27).
+par projet. Le parcours a ensuite été validé manuellement sur main au
+commit `5e3853f` après la PR #9, selon les résultats communiqués (27.6).
+Le présent travail les consigne sans les réexécuter et ne réalise aucune
+opération Git de publication.
 
 ---
 
@@ -390,10 +391,9 @@ git pull --ff-only origin develop
 git switch -c feature/dockerfiles
 ```
 
-La branche de cette mise à jour est `fix/quick-start`, dans le clone
-`evaluation-popeye` désigné pour ce chantier. Le démarrage rapide cible la
-branche `main` une fois l’amélioration intégrée ; sa validation fonctionnelle
-sera réalisée manuellement après merge. Aucun commit, push, merge, changement
+La branche officielle de livraison est `main`, après le merge de la PR #9.
+`fix/quick-start` appartient désormais à l’historique du développement.
+Le démarrage rapide cible `main`, testée manuellement au commit `5e3853f`. Aucun commit, push, merge, changement
 de branche ni PR n’est réalisé pendant cette mise à jour documentaire.
 
 Historique conservé : `feature/final-integration` et le commit `3aaf3e6`
@@ -1566,7 +1566,7 @@ chapitres datés ; elles ne décrivent pas la nouvelle règle de nommage.
 
 ### 15.5. Configuration Compose actuelle
 
-Configuration actuelle de `fix/quick-start`, reproduite depuis `compose.yaml`. La nouvelle procédure setup reste à valider fonctionnellement :
+Configuration reproduite depuis `compose.yaml` ; la branche officielle de livraison est `main` après la PR #9. Le parcours automatisé a été validé manuellement sur main `5e3853f` (27.6) :
 
 ```yaml
 name: popeye
@@ -2216,8 +2216,9 @@ Le contrôle final croise SQL, file Redis vide, navigateur et cinq états health
 Les builds finaux sans cache et la simulation locale sur volumes/réseaux
 neufs sont validés (26.6–26.7). Ce LAB utilisait le .env existant et des
 bases d’images locales ; il ne valide pas un second ordinateur vierge.
-Les résultats historiques ne valident pas le nouveau setup de fix/quick-start.
-Celui-ci fera l’objet d’une validation manuelle après merge (section 27).
+Les anciens essais runtime ne valident pas à eux seuls le nouveau setup.
+La validation manuelle spécifique sur main `5e3853f`, après la PR #9, est
+désormais consignée en 27.6, avec ses conditions et limites.
 Sauvegardes durables, limites connues et absence de garantie de reprise
 universelle restent explicitement documentées.
 
@@ -2583,7 +2584,7 @@ La suite PostgreSQL est documentée en section 21.
 | Réseaux | Trois bridges déployés, Worker interne ; filtrage directionnel non garanti |
 | Documentation / PR réseau | Publiée historiquement, PR 6 fusionnée dans d8a5a0a |
 | Runtime final | Poll gthread et Result init validés ; commit 3aaf3e6 |
-| Validation historique | Builds sans cache et LAB local neuf validés ; nouveau setup à valider manuellement après merge (section 27) |
+| Validation du setup | Parcours main 5e3853f validé manuellement après PR #9 ; conditions et limites en 27.6 |
 
 ## 20. Références techniques
 
@@ -6187,15 +6188,17 @@ Les preuves et chiffres utiles sont présents ici ; les notes Notion sont
 seulement des sources internes de traçabilité.
 
 Cette clôture historique est suivie du travail de démarrage rapide ci-dessous.
-Les opérations Git et les validations du nouveau setup seront réalisées
-manuellement par le mainteneur ; aucune n’est exécutée par cette mise à jour.
+Le nouveau setup a ensuite été validé manuellement par le mainteneur après
+la PR #9 (27.6) ; aucun de ces essais ni aucune opération Git de publication
+n’est exécuté par cette mise à jour documentaire.
 
 ## 27. Démarrage rapide et volumes par projet
 
 ### 27.1. Portée et statut de validation
 
 La mise à jour documentaire concerne uniquement `README.md` et la présente
-documentation, dans le clone d’évaluation désigné, branche **`fix/quick-start`**.
+documentation. La branche officielle de livraison est **`main`**, après le merge
+de la PR #9 ; `fix/quick-start` est une ancienne branche de développement.
 Le `compose.yaml` modifié et le nouveau [`setup.sh`](setup.sh) ont été préparés
 manuellement auparavant. Ils sont lus comme sources, sans modification
 supplémentaire ; les autres clones du projet ne sont pas concernés.
@@ -6203,15 +6206,15 @@ supplémentaire ; les autres clones du projet ne sont pas concernés.
 Le README place désormais le démarrage rapide avant le guide manuel. Le
 script automatise la préparation qui y était décrite : contrôles, .env et
 builds. Le démarrage des services reste une commande séparée. Le parcours
-cible `main` une fois l’amélioration intégrée.
+cible `main`, où l’amélioration a été intégrée par la PR #9.
 
-**Aucune validation fonctionnelle du nouveau setup n’est revendiquée.**
-Les essais du chapitre 26 sont historiques : ils ont utilisé l’ancien
-parcours, avec .env existant et configuration de volumes antérieure.
-Le nouveau script et le nommage actuel seront validés manuellement après
-merge. La présente revue est documentaire/statique : ni setup exécuté,
-ni .env généré, ni image construite, ni conteneur lancé, ni ressource Docker
-supprimée. Aucune opération Git de publication n’est effectuée.
+**Le parcours automatisé a été validé manuellement après le merge de la PR #9,
+sur main au commit `5e3853f`, le 4 décembre 2026 (27.6).** Les essais du
+chapitre 26 restent distincts : ancien parcours, .env existant et configuration
+de volumes antérieure. Les résultats du nouveau parcours sont ceux transmis
+par le mainteneur ; la présente mise à jour documentaire ne relance ni setup,
+ni génération de .env, ni build, ni conteneur et ne supprime aucune ressource.
+Aucune opération Git de publication n’est effectuée.
 
 ### 27.2. Volumes nommés par le projet Compose
 
@@ -6349,7 +6352,8 @@ Aucune modification de setup.sh ou Compose n’est apportée pour ces points :
    indisponibilité survenue après le `docker info` initial ne sont pas
    distinguées d’un volume absent. Le garde-fou n’est donc pas une preuve
    absolue d’absence de données en cas d’erreur Docker. Ce comportement
-   doit être examiné lors de la validation, sans exécuter ici le script.
+   reste une réserve de revue statique : les tests réussis en 27.6 ne
+   démontrent pas le comportement dans ce scénario d’erreur Docker.
 3. **Portée du contrôle des identifiants.** Préserver .env est volontaire ;
    `config --quiet` ne vérifie pas que ses mots de passe correspondent aux
    rôles déjà présents. De même, le retrait de name sur les volumes n’isole
@@ -6387,8 +6391,116 @@ sur les volumes du script : ils sont réservés à une première installation
 sans données historiques, après vérification, ou à une configuration dont
 les identifiants existants sont conservés.
 
-La validation fonctionnelle du nouveau parcours sera effectuée **manuellement
-après le merge**, sous le contrôle du mainteneur. Les résultats anciens des
-chapitres 21–26 restent inchangés et ne constituent pas cette validation.
+La validation fonctionnelle manuelle du nouveau parcours est désormais
+consignée ci-dessous. Les résultats anciens des chapitres 21–26 restent
+inchangés et distincts de cette batterie de tests.
+
+### 27.6. Validation manuelle après merge de la PR #9
+
+#### Référence et provenance des résultats
+
+| Élément | Référence communiquée |
+|---|---|
+| Date | 4 décembre 2026 |
+| Branche testée | main |
+| Commit testé | `5e3853f`, après le merge de la PR #9 |
+| Système | Ubuntu 24.04.2 LTS |
+| Machine | HP ProBook 440 G6, 8 Go de RAM |
+| Docker Engine | 29.8.2 |
+| Docker Compose | 5.5.1 |
+| Isolation des données historiques | `COMPOSE_PROJECT_NAME=popeye-evaluation` |
+
+Ces résultats ont été obtenus **manuellement par le mainteneur**, depuis un
+nouveau clone GitHub. Ils actualisent le statut initial « setup à tester »
+de la préparation documentaire. Ils ne sont pas issus d’une nouvelle exécution
+par l’assistant lors de cette clôture. `fix/quick-start` est une ancienne branche
+de développement ; la livraison officielle est sur `main` après la PR #9.
+
+Le projet Compose était sélectionné par variable d’environnement afin que
+setup et les commandes suivantes ciblent tous `popeye-evaluation`. Les noms
+attendus sont donc `popeye-evaluation_redis_data` et
+`popeye-evaluation_postgres_data`, sans réutiliser les volumes du projet
+standard `popeye`. Les limites de ports et tags partagés restent celles de 27.2.
+
+#### Premier passage : clone, configuration, builds et démarrage
+
+Les quatre commandes du README ont réussi depuis le nouveau clone. Le setup
+a généré les quatre secrets, le fichier .env présentait les permissions
+**600**, Git l’ignorait et la configuration Compose était acceptée. Aucun
+secret ni empreinte du fichier de secrets n’est reproduit dans ce document.
+
+Les trois images ont été construites **séquentiellement avec `--no-cache`** :
+
+| Premier build | Durée constatée |
+|---|---:|
+| Poll | 13,6 s |
+| Worker | 58 s |
+| Result | 8,6 s |
+
+Les images de base Docker étaient déjà disponibles localement. Ces durées
+ne mesurent donc pas un téléchargement intégral initial et ne sont pas des
+performances garanties sur un autre ordinateur.
+
+Après la commande de démarrage : trois réseaux et deux volumes neufs créés,
+**cinq services healthy en environ 13 secondes**, endpoints `/readyz`
+opérationnels et affichage Result à **25 % pour chacune des quatre options**.
+Cette répartition affichée est une observation de l’interface ; le code
+possède aussi un affichage équilibré par défaut. Sans compte SQL détaillé
+fourni pour cette étape, on ne déduit pas de ce seul affichage un nombre de
+votes, leur identité ou une preuve exhaustive de traitement métier.
+
+#### Down, conservation des volumes et reprise
+
+`docker compose down` a supprimé **les cinq conteneurs et les trois réseaux**,
+tout en conservant **les deux volumes**. Le redémarrage a réussi en environ
+**12 secondes**. Cette expérience vérifie le retrait et la recréation de
+l’infrastructure en conservant le stockage nommé.
+
+**La persistance effective des votes n’est pas confirmée par ce seul résultat.**
+Une comparaison explicite des votes avant et après redémarrage n’a pas été
+communiquée pour cette batterie. Ne pas assimiler présence des volumes,
+état healthy ou affichage 25 % à cette comparaison. Les preuves datées de
+persistance des anciens laboratoires restent séparées et ne sont pas
+attribuées artificiellement au présent essai.
+
+#### Deuxième setup : conservation des identifiants et reconstruction
+
+La deuxième exécution de setup a réussi avec le .env existant.
+Une **comparaison SHA-256 avant/après a confirmé la conservation exacte
+de son contenu**. Les durées réelles de cette deuxième passe sont :
+
+| Deuxième build | Durée constatée |
+|---|---:|
+| Poll | 12,3 s |
+| Worker | 54 s |
+| Result | 8,3 s |
+| **Total** | **74,6 s** |
+
+Les cinq services étaient healthy après application des nouvelles images.
+
+Ce résultat valide, dans le scénario exécuté, la réutilisation de la
+configuration existante sans régénération des identifiants, ainsi que la
+reconstruction répétée. La valeur de l’empreinte n’est pas nécessaire au
+compte rendu et n’est pas publiée.
+
+#### Bilan et limites de la clôture
+
+| Contrôle | Résultat consigné | Limite de conclusion |
+|---|---|---|
+| Nouveau clone + quatre commandes | Réussite | Test sur la machine de développement, pas une deuxième machine |
+| Première création de .env | Quatre secrets, mode 600, ignoré par Git | Pas un audit de sécurité exhaustif |
+| Validation Compose et builds | Réussite, trois images séquentielles sans cache | Bases déjà locales ; tags toujours susceptibles d’évoluer |
+| Première infrastructure | Trois réseaux, deux volumes neufs, cinq healthy ~13 s | Pas une garantie de délai ou de capacité |
+| HTTP et interface | /readyz opérationnels, 25 % par option affichés | Pas de comptes SQL détaillés déduits de ce seul pourcentage |
+| Down et reprise | Cinq conteneurs/trois réseaux retirés, deux volumes conservés, reprise ~12 s | Votes avant/après non comparés explicitement dans les éléments fournis |
+| Deuxième setup | Réussite, .env strictement identique par SHA-256, builds 74,6 s | Pas de validation exhaustive de tous les refus et erreurs possibles du script |
+| Application des nouvelles images | Cinq services healthy | Les sondes ne garantissent pas la disponibilité permanente ni exactly-once |
+
+Le nouveau parcours n’est donc plus « entièrement à tester » : les étapes
+positives ci-dessus et la répétition de setup sont validées dans leur périmètre.
+Les réserves statiques de 27.4, la segmentation non directionnelle, les
+secrets accessibles aux accès Docker privilégiés, les fenêtres de perte
+Redis/Worker, les limites des sondes et la portabilité restent documentées.
+Aucun de ces essais n’est présenté comme un audit de sécurité exhaustif.
 
 **POPEYE — Epitech — 2026 — Documentation technique conservée et actualisée**
