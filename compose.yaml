@@ -25,7 +25,6 @@ services:
     volumes:
       - redis_data:/data
 
-    # Collecte et traitement des votes
     networks:
       - poll_network
       - worker_network
@@ -49,7 +48,6 @@ services:
 
     image: popeye-poll:1.0
 
-    # Publication locale de l'interface web
     ports:
       - "127.0.0.1:8081:80"
 
@@ -65,7 +63,6 @@ services:
       OPTION_C: ${OPTION_C:-Puppet}
       OPTION_D: ${OPTION_D:-SaltStack}
 
-    # Accès au réseau de collecte uniquement
     networks:
       - poll_network
 
@@ -110,8 +107,6 @@ services:
 
       # Authentification des connexions réseau
       POSTGRES_HOST_AUTH_METHOD: scram-sha-256
-
-      # Politique d'authentification à l'initialisation
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=trust"
 
     volumes:
@@ -119,20 +114,17 @@ services:
       # Persistance compatible avec PostgreSQL 18
       - postgres_data:/var/lib/postgresql
 
-      # Étape 1 — Initialisation du schéma SQL
+      # Initialisation automatique du schéma
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
 
-      # Étape 2 — Initialisation des rôles et privilèges
+      # Initialisation automatique des rôles et privilèges
       - ./database/init-roles.sh:/docker-entrypoint-initdb.d/02-init-roles.sh:ro
 
-    # Traitement et consultation des votes
     networks:
       - worker_network
       - result_network
 
     healthcheck:
-
-      # Vérification SQL avec authentification réelle
       test:
         - CMD-SHELL
         - >-
@@ -181,17 +173,12 @@ services:
       # Configuration mémoire de la JVM
       JAVA_TOOL_OPTIONS: "-Xms32m -Xmx128m"
 
-    # Limite mémoire du conteneur
     mem_limit: 256m
-
-    # Redémarrage automatique en cas d'échec
     restart: "on-failure:5"
 
-    # Accès au réseau interne de traitement uniquement
     networks:
       - worker_network
 
-    # Attente des dépendances opérationnelles
     depends_on:
       redis:
         condition: service_healthy
@@ -199,8 +186,6 @@ services:
         condition: service_healthy
 
     healthcheck:
-
-      # Vérification HTTP de la disponibilité applicative
       test:
         - CMD
         - curl
@@ -228,13 +213,9 @@ services:
 
     image: popeye-result:1.0
 
-    # Initialisation légère du conteneur avec docker-init (Tini)
-    # Transmission des signaux au processus Node.js
-    # Récolte des processus enfants terminés
-    # Évite l'arrêt forcé observé lors de nos tests sans init
+    # Gestion des signaux et des processus enfants
     init: true
 
-    # Publication locale de l'interface web
     ports:
       - "127.0.0.1:8082:80"
 
@@ -249,27 +230,20 @@ services:
       POSTGRES_USER: ${POSTGRES_RESULT_USER:?POSTGRES_RESULT_USER is required}
       POSTGRES_PASSWORD: ${POSTGRES_RESULT_PASSWORD:?POSTGRES_RESULT_PASSWORD is required}
 
-      # Limitation de l'ancienne génération du heap V8
+      # Limitation du heap V8
       NODE_OPTIONS: "--max-old-space-size=128"
 
-    # Limite mémoire du conteneur
     mem_limit: 256m
-
-    # Redémarrage automatique en cas d'échec
     restart: "on-failure:5"
 
-    # Accès au réseau de consultation uniquement
     networks:
       - result_network
 
-    # Attente de PostgreSQL opérationnel
     depends_on:
       postgres:
         condition: service_healthy
 
     healthcheck:
-
-      # Vérification HTTP native Node.js sans dépendance supplémentaire
       test:
         - CMD
         - node
@@ -289,16 +263,20 @@ services:
 # ==========================================
 # VOLUMES — Persistance des données
 # ==========================================
+#
+# Les noms sont générés automatiquement par Compose
+# à partir du nom du projet.
+#
+# Cela permet d'isoler plusieurs installations
+# sans partager leurs données ni leurs secrets.
 
 volumes:
 
   # Stockage persistant de la file Redis
   redis_data:
-    name: popeye_redis_data
 
   # Stockage persistant de PostgreSQL
   postgres_data:
-    name: popeye_postgres_data
 
 
 # ==========================================
@@ -308,17 +286,15 @@ volumes:
 networks:
 
   # Collecte des votes — Poll et Redis
-  # Permet la publication locale de Poll
   poll_network:
     driver: bridge
 
   # Traitement des votes — Redis, Worker et PostgreSQL
-  # Réseau interne sans accès direct aux réseaux externes
+  # Réseau interne sans accès direct à Internet
   worker_network:
     driver: bridge
     internal: true
 
   # Consultation des résultats — PostgreSQL et Result
-  # Permet la publication locale de Result
   result_network:
     driver: bridge

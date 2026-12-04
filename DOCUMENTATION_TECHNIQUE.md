@@ -6,7 +6,7 @@
 - **Formation :** Epitech — Pre-MSc Informatique
 - **Module :** T-DOP-501
 - **Dépôt :** T-DOP-501-REN-5-1-popeye-5
-- **Dernière mise à jour :** 4 décembre 2026 — intégration finale, gthread, Tini et validation locale neuve
+- **Dernière mise à jour :** 4 décembre 2026 — préparation du démarrage rapide et volumes par projet
 
 ![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=flat-square&logo=python&logoColor=white)
@@ -28,7 +28,10 @@ l’historique. Elles se comprennent sans accès aux sources Notion privées.
 PostgreSQL, Worker, Result puis réseau, avec leurs états datés. Le chapitre
 26 décrit la configuration finale du commit `3aaf3e6`. Une ancienne limite
 ou commande rapportée comme historique n’est pas automatiquement la
-configuration finale. Aucune livraison sur main n’est encore revendiquée.
+configuration actuelle. La section 27 décrit ensuite `fix/quick-start` :
+setup.sh et volumes préfixés par projet, sans validation fonctionnelle du
+nouveau setup à ce stade. Les anciens états de livraison restent des repères
+historiques, pas le statut de la présente amélioration.
 
 ## Sommaire
 
@@ -58,6 +61,7 @@ configuration finale. Aucune livraison sur main n’est encore revendiquée.
 24. [Result — intégration et validation des cinq services](#24-result--intégration-et-validation-des-cinq-services)
 25. [Réseau — segmentation, laboratoire et migration](#25-réseau--segmentation-laboratoire-et-migration)
 26. [Intégration finale, reconstruction sans cache et préparation de livraison](#26-intégration-finale-reconstruction-sans-cache-et-préparation-de-livraison)
+27. [Démarrage rapide et volumes par projet](#27-démarrage-rapide-et-volumes-par-projet)
 
 ---
 
@@ -115,10 +119,13 @@ Les trois images ont été reconstruites séquentiellement sans cache, puis
 testées sur volumes/réseaux neufs dans un LAB local, avec .env existant et
 bases Docker déjà disponibles. Ce n’est pas une validation sur un second ordinateur.
 
-Les résultats des 1er au 4 décembre 2026 sont rapprochés des fichiers de
-`feature/final-integration`, commit technique `3aaf3e6`. Ils ne constituent
-pas une nouvelle exécution des expériences pendant cette préparation.
-La revue documentaire et les PR vers develop puis main restent à effectuer.
+Les résultats des 1er au 4 décembre 2026 sont conservés comme preuves
+historiques du runtime, notamment au commit `3aaf3e6`. La présente mise à
+jour concerne `fix/quick-start` dans le clone d’évaluation : setup.sh prépare
+la configuration et les images, et Compose nomme désormais les volumes
+par projet. Aucun test fonctionnel du nouveau setup n’est revendiqué ;
+les opérations Git et la validation manuelle après merge restent à la charge
+du mainteneur (section 27).
 
 ---
 
@@ -249,6 +256,7 @@ un nouveau téléchargement peut produire une autre révision.
 │           └── style.css
 │
 ├── compose.yaml
+├── setup.sh
 ├── .env.example
 ├── .gitignore
 ├── README.md
@@ -382,15 +390,16 @@ git pull --ff-only origin develop
 git switch -c feature/dockerfiles
 ```
 
-La branche actuelle est `feature/final-integration`, créée depuis le merge
-réseau `d8a5a0a` (PR 6). Dernier commit technique : `3aaf3e6`,
-`fix(runtime): improve Poll concurrency and Result signal handling`.
-La branche locale et sa référence distante locale étaient synchronisées.
+La branche de cette mise à jour est `fix/quick-start`, dans le clone
+`evaluation-popeye` désigné pour ce chantier. Le démarrage rapide cible la
+branche `main` une fois l’amélioration intégrée ; sa validation fonctionnelle
+sera réalisée manuellement après merge. Aucun commit, push, merge, changement
+de branche ni PR n’est réalisé pendant cette mise à jour documentaire.
 
-Historique précédent conservé : PR 5 Result merge `91cd7b2` (commits
-`cdaa6b5` et `1ca0676`), Worker `6feb359` (PR 4), PostgreSQL `7fa010a`
-(PR 3), puis PR 2 `ad23c37`. Aucune publication de la documentation finale,
-PR finale ou fusion dans main n’est encore déclarée accomplie.
+Historique conservé : `feature/final-integration` et le commit `3aaf3e6`
+appartiennent à la clôture runtime décrite en section 26 ; réseau `d8a5a0a`
+(PR 6), Result `91cd7b2` (PR 5), Worker `6feb359` (PR 4), PostgreSQL
+`7fa010a` (PR 3), puis PR 2 `ad23c37` restent des étapes historiques.
 
 ### 6.5. Règles de propreté
 
@@ -1482,8 +1491,8 @@ flowchart LR
     NP["poll_network<br/>bridge"]
     NW["worker_network<br/>bridge · internal: true"]
     NR["result_network<br/>bridge"]
-    VR[("popeye_redis_data<br/>/data")]
-    VP[("popeye_postgres_data<br/>/var/lib/postgresql")]
+    VR[("redis_data<br/>nom préfixé par projet<br/>/data")]
+    VP[("postgres_data<br/>nom préfixé par projet<br/>/var/lib/postgresql")]
 
     U -->|127.0.0.1:8081 vers 80| P
     U -->|127.0.0.1:8082 vers 80| RES
@@ -1500,7 +1509,10 @@ flowchart LR
 
 Les traits réseau représentent les rattachements, pas des règles de pare-feu
 orientées. Il y a cinq conteneurs et **sept rattachements** : Poll 1, Redis 2,
-Worker 1, PostgreSQL 2, Result 1. Les volumes restent ceux des phases précédentes.
+Worker 1, PostgreSQL 2, Result 1. Les clés des volumes restent `redis_data`
+et `postgres_data` ; leurs noms physiques sont désormais dérivés du projet
+(27.2). Avec le projet standard `popeye`, les noms restent identiques aux
+phases précédentes, sans migration automatique de données.
 Le flux applicatif de la section 2 distingue les lectures SQL initiées par
 Result du sens logique des données ; les tests détaillés figurent en section 25.
 
@@ -1537,18 +1549,24 @@ pare-feu directionnel. Seuls les ports web sont publiés, sur loopback.
 
 ### 15.4. Persistance
 
-Deux volumes persistants sont configurés :
+Deux volumes logiques persistent indépendamment du cycle des conteneurs :
+`redis_data` sur `/data` et `postgres_data` sur `/var/lib/postgresql`.
+La configuration actuelle ne leur impose plus de propriété `name:` :
+Compose les préfixe par le nom du projet.
 
-- Redis : stockage de la file de votes, validé.
-- PostgreSQL : stockage durable des votes, validé après recréation contrôlée.
+| Projet | Volume Redis | Volume PostgreSQL |
+|---|---|---|
+| `popeye` (valeur par défaut) | `popeye_redis_data` | `popeye_postgres_data` |
+| `popeye-evaluation` | `popeye-evaluation_redis_data` | `popeye-evaluation_postgres_data` |
 
-Les données doivent être conservées indépendamment
-du cycle de vie des conteneurs.
-
+Le partage des données dépend du projet, pas uniquement du dossier ou du
+clone. L’isolation des ports et images reste distincte (27.2).
+Les expériences anciennes avec `name:` explicite sont conservées dans leurs
+chapitres datés ; elles ne décrivent pas la nouvelle règle de nommage.
 
 ### 15.5. Configuration Compose actuelle
 
-Statut : cinq services sur trois réseaux, Result avec init. Configuration finale reproduite depuis `compose.yaml` :
+Configuration actuelle de `fix/quick-start`, reproduite depuis `compose.yaml`. La nouvelle procédure setup reste à valider fonctionnellement :
 
 ```yaml
 name: popeye
@@ -1577,7 +1595,6 @@ services:
     volumes:
       - redis_data:/data
 
-    # Collecte et traitement des votes
     networks:
       - poll_network
       - worker_network
@@ -1601,7 +1618,6 @@ services:
 
     image: popeye-poll:1.0
 
-    # Publication locale de l'interface web
     ports:
       - "127.0.0.1:8081:80"
 
@@ -1617,7 +1633,6 @@ services:
       OPTION_C: ${OPTION_C:-Puppet}
       OPTION_D: ${OPTION_D:-SaltStack}
 
-    # Accès au réseau de collecte uniquement
     networks:
       - poll_network
 
@@ -1662,8 +1677,6 @@ services:
 
       # Authentification des connexions réseau
       POSTGRES_HOST_AUTH_METHOD: scram-sha-256
-
-      # Politique d'authentification à l'initialisation
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=trust"
 
     volumes:
@@ -1671,20 +1684,17 @@ services:
       # Persistance compatible avec PostgreSQL 18
       - postgres_data:/var/lib/postgresql
 
-      # Étape 1 — Initialisation du schéma SQL
+      # Initialisation automatique du schéma
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
 
-      # Étape 2 — Initialisation des rôles et privilèges
+      # Initialisation automatique des rôles et privilèges
       - ./database/init-roles.sh:/docker-entrypoint-initdb.d/02-init-roles.sh:ro
 
-    # Traitement et consultation des votes
     networks:
       - worker_network
       - result_network
 
     healthcheck:
-
-      # Vérification SQL avec authentification réelle
       test:
         - CMD-SHELL
         - >-
@@ -1733,17 +1743,12 @@ services:
       # Configuration mémoire de la JVM
       JAVA_TOOL_OPTIONS: "-Xms32m -Xmx128m"
 
-    # Limite mémoire du conteneur
     mem_limit: 256m
-
-    # Redémarrage automatique en cas d'échec
     restart: "on-failure:5"
 
-    # Accès au réseau interne de traitement uniquement
     networks:
       - worker_network
 
-    # Attente des dépendances opérationnelles
     depends_on:
       redis:
         condition: service_healthy
@@ -1751,8 +1756,6 @@ services:
         condition: service_healthy
 
     healthcheck:
-
-      # Vérification HTTP de la disponibilité applicative
       test:
         - CMD
         - curl
@@ -1780,13 +1783,9 @@ services:
 
     image: popeye-result:1.0
 
-    # Initialisation légère du conteneur avec docker-init (Tini)
-    # Transmission des signaux au processus Node.js
-    # Récolte des processus enfants terminés
-    # Évite l'arrêt forcé observé lors de nos tests sans init
+    # Gestion des signaux et des processus enfants
     init: true
 
-    # Publication locale de l'interface web
     ports:
       - "127.0.0.1:8082:80"
 
@@ -1801,27 +1800,20 @@ services:
       POSTGRES_USER: ${POSTGRES_RESULT_USER:?POSTGRES_RESULT_USER is required}
       POSTGRES_PASSWORD: ${POSTGRES_RESULT_PASSWORD:?POSTGRES_RESULT_PASSWORD is required}
 
-      # Limitation de l'ancienne génération du heap V8
+      # Limitation du heap V8
       NODE_OPTIONS: "--max-old-space-size=128"
 
-    # Limite mémoire du conteneur
     mem_limit: 256m
-
-    # Redémarrage automatique en cas d'échec
     restart: "on-failure:5"
 
-    # Accès au réseau de consultation uniquement
     networks:
       - result_network
 
-    # Attente de PostgreSQL opérationnel
     depends_on:
       postgres:
         condition: service_healthy
 
     healthcheck:
-
-      # Vérification HTTP native Node.js sans dépendance supplémentaire
       test:
         - CMD
         - node
@@ -1841,16 +1833,20 @@ services:
 # ==========================================
 # VOLUMES — Persistance des données
 # ==========================================
+#
+# Les noms sont générés automatiquement par Compose
+# à partir du nom du projet.
+#
+# Cela permet d'isoler plusieurs installations
+# sans partager leurs données ni leurs secrets.
 
 volumes:
 
   # Stockage persistant de la file Redis
   redis_data:
-    name: popeye_redis_data
 
   # Stockage persistant de PostgreSQL
   postgres_data:
-    name: popeye_postgres_data
 
 
 # ==========================================
@@ -1860,18 +1856,16 @@ volumes:
 networks:
 
   # Collecte des votes — Poll et Redis
-  # Permet la publication locale de Poll
   poll_network:
     driver: bridge
 
   # Traitement des votes — Redis, Worker et PostgreSQL
-  # Réseau interne sans accès direct aux réseaux externes
+  # Réseau interne sans accès direct à Internet
   worker_network:
     driver: bridge
     internal: true
 
   # Consultation des résultats — PostgreSQL et Result
-  # Permet la publication locale de Result
   result_network:
     driver: bridge
 ```
@@ -1886,7 +1880,7 @@ networks:
 | appendonly yes | Activation permanente de l'AOF |
 | appendfsync everysec | Compromis entre durabilité et performances |
 | REDISCLI_AUTH | Authentification du client Redis |
-| redis_data:/data | Persistance indépendante du conteneur |
+| redis_data:/data | Persistance indépendante du conteneur ; volume physique préfixé par projet |
 | build.context | Contextes dédiés à Poll, Worker et Result |
 | 127.0.0.1:8081:80 | Accès local à l'interface de vote |
 | service_healthy | Poll attend Redis ; Worker attend Redis/PostgreSQL ; Result attend PostgreSQL |
@@ -1987,10 +1981,11 @@ Temps de chargement AOF observé : 0,002 seconde.
 Ce test valide la recréation du conteneur.
 Il ne constitue pas un test de panne matérielle.
 
-### 15.12. Avertissement relatif au volume
+### 15.12. Avertissement historique relatif au volume
 
-Le volume Redis a été créé manuellement pendant
-l'expérience de migration.
+Le volume Redis standard avait été créé manuellement pendant
+l’expérience de migration. Le relevé suivant est historique ; le nommage
+actuel par projet est détaillé en 27.2.
 
 Docker Compose signale donc que ce volume n'a pas
 été créé par Compose.
@@ -2221,9 +2216,10 @@ Le contrôle final croise SQL, file Redis vide, navigateur et cinq états health
 Les builds finaux sans cache et la simulation locale sur volumes/réseaux
 neufs sont validés (26.6–26.7). Ce LAB utilisait le .env existant et des
 bases d’images locales ; il ne valide pas un second ordinateur vierge.
-La livraison exige encore revue documentaire, intégration vers develop puis
-main et contrôle distant. Sauvegardes durables, limites connues et absence
-de garantie de reprise universelle restent explicitement documentées.
+Les résultats historiques ne valident pas le nouveau setup de fix/quick-start.
+Celui-ci fera l’objet d’une validation manuelle après merge (section 27).
+Sauvegardes durables, limites connues et absence de garantie de reprise
+universelle restent explicitement documentées.
 
 ---
 
@@ -2587,7 +2583,7 @@ La suite PostgreSQL est documentée en section 21.
 | Réseaux | Trois bridges déployés, Worker interne ; filtrage directionnel non garanti |
 | Documentation / PR réseau | Publiée historiquement, PR 6 fusionnée dans d8a5a0a |
 | Runtime final | Poll gthread et Result init validés ; commit 3aaf3e6 |
-| Validation finale | Builds sans cache et LAB local neuf validés ; revue documentaire et promotion main restantes |
+| Validation historique | Builds sans cache et LAB local neuf validés ; nouveau setup à valider manuellement après merge (section 27) |
 
 ## 20. Références techniques
 
@@ -3049,8 +3045,10 @@ Worker était testé via UPSERT ; l’UPSERT Result n’a pas été testé direc
 c’est pourquoi des tests TCP distincts ont ensuite été effectués.
 
 Pour les laboratoires isolés, un projet Compose distinct **et un override
-des noms explicites des deux volumes** ont été utilisés. Changer seulement
-`-p` ne suffit pas avec `name: popeye_postgres_data`. PostgreSQL seul était
+des noms explicites des deux volumes** ont été utilisés dans cette ancienne
+configuration. Changer seulement `-p` ne suffisait pas avec
+`name: popeye_postgres_data`. Depuis fix/quick-start ces propriétés name
+sont retirées (27.2). PostgreSQL seul était
 démarré. Aucun volume existant n’a été supprimé.
 
 | Cluster | Identifiant système | Donnée vérifiée en 17.44 |
@@ -3865,9 +3863,10 @@ Compose distinct, un réseau propre, deux volumes physiques indépendants,
 un override, les mêmes images et mécanismes d’initialisation, et des données
 synthétiques. Poll n’était pas nécessaire pour les premiers essais injectés.
 
-Avec des volumes à `name:` fixe, **changer seulement `-p` ne suffit pas** :
-l’override doit redéfinir explicitement les noms physiques de `redis_data`
-et `postgres_data`. Le laboratoire a contrôlé l’absence de ces nouveaux
+Dans cette configuration historique, les volumes avaient `name:` fixe :
+**changer seulement `-p` ne suffisait pas**. L’override devait redéfinir
+les noms physiques de `redis_data` et `postgres_data`. La configuration
+actuelle n’impose plus ces noms (27.2). Le laboratoire a contrôlé l’absence de ces nouveaux
 volumes avant création, puis les montages et l’identifiant système du cluster.
 Aucun volume précédent n’a été supprimé.
 
@@ -4290,7 +4289,9 @@ en cause supposée d’une panne.
 
 Les commandes ci-dessous ciblent le **projet principal courant**. Pour un
 LAB, reprendre le nom de projet et l’override réellement utilisés, sans
-inventer de chemin ni compter sur `-p` seul pour isoler des volumes fixes.
+inventer de chemin. Les exemples ci-dessous ciblent le projet standard ;
+les LAB historiques à volumes name fixes nécessitaient un override.
+Aujourd’hui le projet préfixe les volumes, mais pas les ports/tags (27.2).
 Aucun de ces exemples ne doit afficher `.env` ou l’environnement complet.
 
 ```bash
@@ -4983,8 +4984,9 @@ WHERE usename IN ('popeye_worker', 'popeye_result');
 ```
 
 Les commandes doivent viser le bon projet ; pour le LAB, reprendre les
-options -p/-f et l’override connus. Ne pas réutiliser un nom de volume fixe
-sans vérifier les montages. Une liste Redis vide ne démontre pas à elle
+options -p/-f et l’override connus. Les volumes fixes appartiennent aux
+anciens LAB ; vérifier les noms et montages effectifs, même avec le nommage
+par projet actuel (27.2). Une liste Redis vide ne démontre pas à elle
 seule la réussite SQL : croiser SQL, logs masqués, état de santé et affichage.
 Ne pas afficher les identifiants réels des votants, les SID Engine.IO, .env,
 une configuration résolue complète ou les vérificateurs SCRAM.
@@ -5154,8 +5156,9 @@ networks:
 ```
 
 La configuration complète en 15.5 est conforme au fichier réel. Les noms
-physiques sont préfixés par le projet Compose, contrairement aux volumes
-qui conservent leurs noms explicites. Aucun subnet, adresse fixe, routage
+physiques étaient préfixés par le projet Compose ; les volumes avaient
+alors des noms explicites. Depuis fix/quick-start, volumes et réseaux sont
+tous deux préfixés par projet (27.2). Aucun subnet, adresse fixe, routage
 applicatif ou règle de filtrage directionnelle n’est ajouté dans Compose.
 
 `internal: true` isole le segment de traitement des communications externes
@@ -5312,8 +5315,12 @@ popeye_network_lab config --quiet
 `!override` **remplace** la liste des ports au lieu de conserver aussi les
 ports principaux. La version Compose utilisée au laboratoire (v5.5.1)
 acceptait ce tag ; utiliser une version compatible pour reproduire le bloc.
-Les volumes à `name:` fixe exigent leur propre surcharge : `-p` ne suffit
-pas. Deux serveurs PostgreSQL ne doivent pas partager le même PGDATA.
+Dans cette expérience historique, les volumes à `name:` fixe exigeaient
+leur propre surcharge : `-p` ne suffisait pas. Avec le Compose actuel,
+`-p` change aussi les noms de volumes ; l’override des ports reste nécessaire.
+Ne pas appliquer une recette historique à des données existantes sans
+vérifier les noms effectifs. Deux serveurs PostgreSQL ne doivent pas partager
+le même PGDATA.
 
 La fonction Bash transmet les arguments via `"$@"` et dépend de variables
 présentes dans la session. Elle n’existe pas automatiquement dans un autre
@@ -5811,7 +5818,7 @@ documente les travaux ultérieurs, sans altérer les preuves de cette phase.
 
 ### 26.1. État de référence et portée
 
-Le dernier état technique vérifié est le commit **`3aaf3e6`**,
+L’état technique de référence de cette clôture historique est le commit **`3aaf3e6`**,
 `fix(runtime): improve Poll concurrency and Result signal handling`,
 sur **`feature/final-integration`**, synchronisée avec sa référence distante
 locale lors de la préparation. Ce commit modifie uniquement le Dockerfile
@@ -5832,10 +5839,10 @@ neuf. Les chapitres précédents restent les preuves datées des étapes
 successives, avec leurs erreurs et limites. Aucune nouvelle expérience,
 reconstruction ou migration n’a été exécutée pour rédiger les documents.
 
-**La livraison sur `main` n’a pas encore eu lieu.** Les deux documents sont
-préparés pour revue, puis intégration feature → develop → main après validation.
-Le guide [README.md](README.md) cible uniquement le parcours professeur
-sur `main` après cette publication ; il n’exige aucun accès aux notes privées.
+Les informations de branche et de préparation de cette section décrivent
+la clôture historique du runtime. Le parcours professeur actuel figure dans
+[README.md](README.md), et l’amélioration fix/quick-start en section 27 ;
+aucun accès aux notes privées n’est requis pour installer l’application.
 
 ### 26.2. Gunicorn : reproduire le blocage avant de changer la configuration
 
@@ -6159,7 +6166,7 @@ n’est justifié par cette seule mesure.
 | Principal métier | Six votes, Redis vide, cinq healthy | Capture de l’affichage du sixième vote sans reload |
 | Builds | Trois images reconstruites explicitement sans cache | IDs universels et versions de base immuables |
 | LAB neuf | Cinq healthy, init automatique, HTTP et premier vote validés | Deuxième ordinateur, .env neuf lors de cette expérience, téléchargement complet initial |
-| Documentation | Guide public autonome + historique technique détaillé | Publication déjà accomplie sur main |
+| Documentation de cette étape | Guide manuel autonome + historique technique détaillé | Aucun test fonctionnel du futur setup ; voir section 27 |
 
 Limites conservées des phases précédentes : BLPOP destructif, requeue best
 effort, perte possible entre consommation Redis et commit SQL, absence de
@@ -6179,9 +6186,209 @@ sans dépendre des LAB, fonctions shell temporaires ou notes Notion privées.
 Les preuves et chiffres utiles sont présents ici ; les notes Notion sont
 seulement des sources internes de traçabilité.
 
-Étapes restantes : revue des deux documents, contrôles Git/configuration,
-commit documentaire manuel, publication et revue feature → develop puis
-develop → main, vérification distante du contenu d’évaluation. Aucune de
-ces opérations n’est présentée comme déjà exécutée par cette préparation.
+Cette clôture historique est suivie du travail de démarrage rapide ci-dessous.
+Les opérations Git et les validations du nouveau setup seront réalisées
+manuellement par le mainteneur ; aucune n’est exécutée par cette mise à jour.
+
+## 27. Démarrage rapide et volumes par projet
+
+### 27.1. Portée et statut de validation
+
+La mise à jour documentaire concerne uniquement `README.md` et la présente
+documentation, dans le clone d’évaluation désigné, branche **`fix/quick-start`**.
+Le `compose.yaml` modifié et le nouveau [`setup.sh`](setup.sh) ont été préparés
+manuellement auparavant. Ils sont lus comme sources, sans modification
+supplémentaire ; les autres clones du projet ne sont pas concernés.
+
+Le README place désormais le démarrage rapide avant le guide manuel. Le
+script automatise la préparation qui y était décrite : contrôles, .env et
+builds. Le démarrage des services reste une commande séparée. Le parcours
+cible `main` une fois l’amélioration intégrée.
+
+**Aucune validation fonctionnelle du nouveau setup n’est revendiquée.**
+Les essais du chapitre 26 sont historiques : ils ont utilisé l’ancien
+parcours, avec .env existant et configuration de volumes antérieure.
+Le nouveau script et le nommage actuel seront validés manuellement après
+merge. La présente revue est documentaire/statique : ni setup exécuté,
+ni .env généré, ni image construite, ni conteneur lancé, ni ressource Docker
+supprimée. Aucune opération Git de publication n’est effectuée.
+
+### 27.2. Volumes nommés par le projet Compose
+
+La configuration actuelle conserve les clés logiques et leurs points de
+montage, mais retire les propriétés de nom physique `name:` :
+
+```yaml
+name: popeye
+
+volumes:
+  redis_data:
+  postgres_data:
+```
+
+`name: popeye` en tête du fichier désigne **le projet**, et non un nom fixe
+imposé à chaque volume. Les blocs de service utilisent toujours
+`redis_data:/data` et `postgres_data:/var/lib/postgresql`. Compose génère
+les noms physiques à partir du projet effectif :
+
+| Projet effectif | Volume Redis | Volume PostgreSQL |
+|---|---|---|
+| `popeye` | `popeye_redis_data` | `popeye_postgres_data` |
+| `popeye-evaluation` | `popeye-evaluation_redis_data` | `popeye-evaluation_postgres_data` |
+
+Le projet standard garde donc les mêmes noms physiques que l’ancienne
+configuration. Le changement de YAML n’efface ni ne migre automatiquement
+les anciennes données ; un volume standard déjà présent reste à considérer
+comme historique, avec ses identifiants d’origine.
+
+Les anciens LAB des chapitres 21, 23–26 utilisaient parfois des noms explicites
+avec tirets et suffixes `-postgres-data`/`-redis-data`. Les tableaux et overrides
+reçus sont conservés comme comptes rendus historiques. Ils ne constituent
+pas la règle actuelle de génération `<projet>_<clé-volume>`. Il ne faut
+pas déplacer, renommer ni supprimer leurs données pour appliquer ce README.
+
+#### Projet commun au setup et au démarrage
+
+Pour le parcours standard, aucune option n’est nécessaire : le projet est
+`popeye`. Pour un projet distinct, la sélection doit être commune à **toutes**
+les commandes, notamment au script. Cela ne libère pas les ports standards
+si une autre instance les occupe ; l’exemple suppose ces ports disponibles.
+Exemple documentaire :
+
+```bash
+export COMPOSE_PROJECT_NAME=popeye-evaluation
+bash setup.sh
+docker compose up -d --no-build --wait --wait-timeout 120
+docker compose ps
+```
+
+Le script consulte la variable exportée puis appelle Compose sans `-p`.
+Utiliser seulement `docker compose -p popeye-evaluation up ...` **après**
+un `bash setup.sh` sans cette variable ne rend pas rétroactivement son
+contrôle de volumes cohérent avec le nouveau projet. Le script ne prend
+pas de paramètre projet sur sa ligne de commande. Ne changez pas de projet
+au milieu d’une installation, d’un arrêt ou d’une reprise sans vérifier
+la configuration et les ressources visées.
+
+#### Ce qui est isolé, et ce qui ne l’est pas
+
+- Des noms de projet distincts préfixent les volumes, réseaux et ressources
+  Compose correspondantes. Deux dossiers ou deux clones avec le même projet
+  `popeye` n’assurent pas cette séparation.
+- Les publications restent **127.0.0.1:8081 et 127.0.0.1:8082** : deux projets
+  ne peuvent pas les utiliser simultanément sur le même hôte. Une coexistence
+  nécessite une surcharge explicite des ports, pas seulement un autre `-p`.
+- Les tags **popeye-poll:1.0, popeye-worker:1.0, popeye-result:1.0** restent
+  communs au moteur. Un build d’un projet peut déplacer ces tags et influencer
+  une future création/recréation de l’autre projet. Les conteneurs déjà
+  démarrés ne sont pas remplacés automatiquement par un nouveau build.
+- Le .env local n’est pas préfixé par projet. Changer de projet ne génère pas
+  automatiquement des secrets distincts si ce fichier existe : le script
+  en conserve le contenu. Isoler les données ne garantit pas l’indépendance
+  des secrets, des images ou des ressources physiques de l’hôte.
+
+La topologie à trois bridges, les sept rattachements, les montages RO init,
+comptes PostgreSQL, sondes, limites mémoire, politiques restart et ports
+restent décrits en section 15. Le schéma y nomme les **clés logiques** des
+volumes ; les noms physiques se lisent avec la règle du tableau ci-dessus.
+
+### 27.3. Lecture du script étape par étape
+
+[`setup.sh`](setup.sh) commence par désactiver les traces shell (`set +x`,
+`set +v`), active `set -Eeuo pipefail`, rejoint son répertoire et fixe
+`umask 077`. Bash est un prérequis puisque le script utilise notamment
+`BASH_SOURCE` et les tests `[[ ... ]]` ; il ne doit pas être lancé avec sh.
+
+| Étape réellement présente | Comportement lu dans le script | Portée / limite |
+|---|---|---|
+| Outils | `command -v` pour git/docker/openssl ; `docker compose version` | Disponibilité, pas une version minimale démontrée ni un test Internet |
+| Moteur | `docker info` avec sortie masquée | Le moteur doit être actif et accessible au compte |
+| Fichiers | Vérifie fichiers ordinaires lisibles : Compose, modèle, trois Dockerfiles et deux fichiers init SQL/Bash | N’audite pas récursivement toutes les sources ni tous les droits nécessaires à chaque étape runtime |
+| Protection Git | `git check-ignore -q .env` | Exige le comportement d’exclusion avant de préparer la configuration |
+| .env existant | Refuse un lien symbolique ; exige fichier ordinaire lisible ; chmod 600 | Conserve le contenu, sans rotation des comptes ni validation d’authentification SQL |
+| .env absent | Inspecte les deux noms de volumes du projet ; refuse si l’un est retrouvé | Détection par ces noms uniquement ; voir les réserves en 27.4 |
+| Modèle | Contrôle les deux noms de rôles fixes et une occurrence des six clés vérifiées | Ce n’est pas une validation complète de toutes les valeurs possibles |
+| Secrets | Quatre `openssl rand -hex 32`, soit 32 octets aléatoires / 64 caractères hex chacun | Aucun mot de passe imprimé par les commandes du script ; accès Docker privilégié toujours sensible |
+| Écriture | noclobber, descripteur 3, trap de suppression si échec dans l’écriture, mode 600 | Le contenu du modèle et ses options sont préservés, DB/USER CHANGE_ME ou vides deviennent popeye |
+| Validation | `docker compose config --quiet` | Valide la configuration sans la rendre intégralement, pas le runtime |
+| Builds | Boucle poll puis worker puis result avec `docker compose build --no-cache` | Séquentiel, sans cache des étapes de build ; pas un pull forcé de toutes les bases |
+| Fin | Affiche les commandes up, ps et down et les URLs | **Ne les exécute pas**, aucun démarrage de conteneur par le script |
+
+Les quatre secrets concernent Redis, l’administrateur PostgreSQL, Worker et
+Result. Les comptes `popeye_worker` et `popeye_result` ne sont pas renommés.
+Le contenu non remplacé du modèle, notamment les options Ansible/Chef/Puppet/
+SaltStack, est recopié. Aucun secret réel n’est nécessaire à la lecture de
+cette documentation ; le .env réel n’est pas affiché.
+
+Lors d’une nouvelle exécution, un .env existant est conservé et ses permissions
+réappliquées. Les contrôles et **les trois builds sans cache sont néanmoins
+rejoués** : ce n’est pas une commande qui se contente de constater que les
+images existent. Si un build échoue après création du .env, celui-ci reste
+présent ; une relance ne doit pas générer d’autres mots de passe.
+
+Le refus en présence de volumes historiques sans .env vise à éviter de
+produire des secrets incompatibles avec une base existante. Il ne faut pas
+supprimer les données pour franchir ce contrôle : restaurer la configuration
+d’origine ou préparer une migration/rotation contrôlée séparément. Changer
+le mot de passe dans .env ne modifie toujours pas le rôle PostgreSQL sur un
+cluster initialisé. Les deux scripts d’init restent réservés au stockage vierge.
+
+### 27.4. Réserves détectées par la revue statique
+
+Aucune modification de setup.sh ou Compose n’est apportée pour ces points :
+
+1. **Projet du garde-fou de volumes.** Le nom inspecté est calculé uniquement
+   par `${COMPOSE_PROJECT_NAME:-popeye}`. La valeur par défaut correspond au
+   Compose actuel, mais un futur `-p`, une autre configuration du projet ou
+   un autre fichier Compose ne sont pas des paramètres gérés par ce calcul.
+   Exporter le même COMPOSE_PROJECT_NAME pour setup et exploitation, et
+   ne pas supposer que le script traite toutes les surcharges possibles.
+2. **Volume absent ou inspection en erreur.** Dans le contrôle actuel, toute
+   sortie non nulle de `docker volume inspect`, dont stderr est masqué,
+   est traitée comme « volume non retrouvé ». Une erreur d’accès ou une
+   indisponibilité survenue après le `docker info` initial ne sont pas
+   distinguées d’un volume absent. Le garde-fou n’est donc pas une preuve
+   absolue d’absence de données en cas d’erreur Docker. Ce comportement
+   doit être examiné lors de la validation, sans exécuter ici le script.
+3. **Portée du contrôle des identifiants.** Préserver .env est volontaire ;
+   `config --quiet` ne vérifie pas que ses mots de passe correspondent aux
+   rôles déjà présents. De même, le retrait de name sur les volumes n’isole
+   pas automatiquement les secrets : ils proviennent de la configuration locale.
+
+Les commandes standard de grep/chmod/rm nécessaires au script sont supposées
+présentes dans l’environnement Bash ; seules git/docker/openssl sont testées
+explicitement dans sa boucle d’outils. Aucune mesure, aucun succès de build
+ou scénario d’échec runtime n’est déduit de cette revue de code.
+
+### 27.5. Parcours professeur et alternative manuelle
+
+Le parcours rapide tient en quatre commandes depuis un dossier parent :
+
+```bash
+git clone --branch main https://github.com/EpitechMscProPromo2029/T-DOP-501-REN-5-1-popeye-5.git
+cd T-DOP-501-REN-5-1-popeye-5
+bash setup.sh
+docker compose up -d --no-build --wait --wait-timeout 120
+```
+
+Prérequis : Bash, Git, OpenSSL, Docker Engine/Compose, moteur actif et
+connexion Internet. Après réussite de la préparation et du démarrage,
+[Poll](http://localhost:8081) permet de voter et [Result](http://localhost:8082)
+de lire les comptes. `docker compose ps` contrôle les états ;
+`docker compose down` retire conteneurs/réseaux en conservant les volumes,
+sans `-v`. Les comportements d’initialisation, liveness/readiness, file,
+SQL et journaux restent expliqués dans les chapitres précédents.
+
+Le guide manuel du README reste **une alternative à setup**, notamment pour
+comprendre chaque action. Ne pas refaire une génération .env ou une
+construction sans cache manuelle après le script comme si c’était une étape
+obligatoire. Les blocs manuels de génération n’ont pas tous les garde-fous
+sur les volumes du script : ils sont réservés à une première installation
+sans données historiques, après vérification, ou à une configuration dont
+les identifiants existants sont conservés.
+
+La validation fonctionnelle du nouveau parcours sera effectuée **manuellement
+après le merge**, sous le contrôle du mainteneur. Les résultats anciens des
+chapitres 21–26 restent inchangés et ne constituent pas cette validation.
 
 **POPEYE — Epitech — 2026 — Documentation technique conservée et actualisée**

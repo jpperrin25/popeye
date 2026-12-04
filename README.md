@@ -2,7 +2,8 @@
 
 POPEYE est une application de vote réalisée pour le module **Epitech T-DOP-501**.
 Ce guide explique comment la lancer sur votre ordinateur, depuis le téléchargement
-du projet jusqu’au premier vote. Les commandes sont à exécuter dans l’ordre.
+du projet jusqu’au premier vote. Choisissez le démarrage rapide avec le
+script, ou le guide manuel détaillé ; ne cumulez pas les deux préparations.
 
 | Service | Technologie | Rôle |
 |---|---|---|
@@ -16,19 +17,100 @@ du projet jusqu’au premier vote. Les commandes sont à exécuter dans l’ordr
 Utilisateur → Poll → Redis → Worker → PostgreSQL → Result → Affichage
 ```
 
+## Démarrage rapide
+
+**Prérequis déjà installés :** Bash, Git, OpenSSL, Docker Engine (ou Docker
+Desktop avec moteur Linux) et Docker Compose. Le moteur Docker doit être
+actif et accessible avec votre compte ; une connexion Internet est nécessaire.
+Si un de ces points manque, commencez par [préparer l’ordinateur](#1-préparer-son-ordinateur).
+
+Depuis le dossier où vous souhaitez télécharger le projet, dans un terminal
+Bash Linux, macOS ou WSL, exécutez ces **quatre commandes** :
+
+```bash
+git clone --branch main https://github.com/EpitechMscProPromo2029/T-DOP-501-REN-5-1-popeye-5.git
+cd T-DOP-501-REN-5-1-popeye-5
+bash setup.sh
+docker compose up -d --no-build --wait --wait-timeout 120
+```
+
+Attendez la réussite du setup avant la dernière commande. **Le script prépare
+la configuration et construit les images ; il ne démarre pas les conteneurs.**
+La dernière commande les crée/démarre et attend leur état de santé.
+Le nouveau setup reste à valider fonctionnellement, manuellement après le merge ;
+les résultats historiques de construction ne prouvent pas ce nouveau parcours.
+
+Ouvrez ensuite les deux interfaces sur la machine qui exécute Docker :
+
+- **Poll : [http://localhost:8081](http://localhost:8081)**
+- **Result : [http://localhost:8082](http://localhost:8082)**
+
+Pour vérifier les cinq services puis, lorsque vous avez terminé, arrêter
+et retirer les conteneurs/réseaux en conservant les volumes et les votes :
+
+```bash
+docker compose ps
+docker compose down
+```
+
+Ces deux dernières commandes correspondent à des moments différents :
+vérifiez/votez d’abord, n’utilisez down que pour terminer votre session.
+Ne rajoutez pas `-v` pour un arrêt normal.
+
+## Ce que prépare setup.sh
+
+Le script se place dans son propre dossier et suit ce parcours :
+
+1. Vérifie la présence de Git, Docker et OpenSSL, la disponibilité de Compose
+   puis la réponse du moteur avec `docker info`. Bash est nécessaire pour
+   l’exécuter ; Internet est requis pour les téléchargements, sans test
+   spécifique de connexion Internet préalable dans le script.
+2. Vérifie que le Compose, le modèle .env.example, les trois Dockerfiles et
+   les deux fichiers d’initialisation PostgreSQL existent et sont lisibles.
+3. Vérifie que Git ignore `.env` ; refuse un lien symbolique pour ce fichier.
+4. Si `.env` existe, conserve son contenu et ses identifiants, exige un fichier
+   ordinaire lisible et applique les permissions **600**.
+5. Si `.env` manque, recherche les volumes Redis/PostgreSQL du projet choisi
+   (`COMPOSE_PROJECT_NAME`, ou `popeye` par défaut). Un volume retrouvé bloque
+   la génération : il faut restaurer le `.env` d’origine, pas créer d’autres
+   mots de passe pour des données historiques.
+6. Pour une nouvelle configuration, contrôle les noms de comptes du modèle,
+   génère **quatre secrets indépendants de 256 bits** avec OpenSSL (64 caractères
+   hexadécimaux chacun), conserve les options et remplace les marqueurs
+   DB/USER par `popeye`. `umask 077`, `noclobber` et `chmod 600` protègent
+   l’écriture ; aucun mot de passe n’est affiché par le script.
+7. Valide la configuration sans l’afficher avec `docker compose config --quiet`,
+   puis construit **successivement Poll, Worker et Result avec `--no-cache`**.
+   Si une étape échoue, corrigez l’erreur avant de démarrer l’application.
+
+Relancer le script ne remplace pas un `.env` existant, mais **reconstruit
+les trois images sans cache**. La validation Compose n’est pas un test de
+connexion SQL et la présence de .env ne garantit pas sa cohérence avec un
+volume plus ancien. Ne régénérez pas des secrets pour contourner un refus.
+Les limites de détection des volumes et de sélection du projet sont détaillées
+dans la [documentation du setup](DOCUMENTATION_TECHNIQUE.md#273-lecture-du-script-étape-par-étape).
+
+Le [guide manuel](#installation-manuelle--alternative-au-setup) ci-dessous
+reste disponible comme **alternative**, sans obligation de le refaire après
+un setup réussi. Après le démarrage rapide, passez directement au [premier vote](#11-voter)
+ou aux [vérifications facultatives](#12-vérifications-techniques-facultatives).
+
 Docker exécute chaque service dans un **conteneur**, un environnement préparé
 pour cette application. **Docker Compose** lit `compose.yaml` et lance les
 cinq services ensemble. Vous n’avez pas à installer Python, Java, Node.js,
 Redis ou PostgreSQL sur votre ordinateur.
 
-**Branche d’évaluation : `main`.** Ce guide cible le contenu final à livrer sur
-cette branche. Lors de sa préparation le 4 décembre 2026, le travail était
-encore sur `feature/final-integration`, commit technique `3aaf3e6` : la
-publication sur `main` n’était pas encore effectuée. Si les fichiers décrits
-ci-dessous sont absents de `main`, demander la version livrée au responsable
-du projet, sans utiliser une branche de développement pour l’évaluation.
+**Branche d’évaluation : `main`.** Le parcours ci-dessous cible la version
+contenant `setup.sh` après intégration de l’amélioration. Le nouveau setup
+n’a pas encore été validé fonctionnellement ; sa validation manuelle sera
+réalisée après le merge. Les validations historiques de l’application ne
+valent pas validation de ce nouveau script.
 
 ## Sommaire
+
+- [Démarrage rapide](#démarrage-rapide)
+- [Ce que prépare setup.sh](#ce-que-prépare-setupsh)
+- [Installation manuelle — alternative au setup](#installation-manuelle--alternative-au-setup)
 
 1. [Préparer son ordinateur](#1-préparer-son-ordinateur)
 2. [Vérifier les outils](#2-vérifier-les-outils)
@@ -45,6 +127,15 @@ du projet, sans utiliser une branche de développement pour l’évaluation.
 13. [Arrêter et reprendre sans perdre les votes](#13-arrêter-et-reprendre-sans-perdre-les-votes)
 14. [Résoudre les problèmes courants](#14-résoudre-les-problèmes-courants)
 15. [Choix techniques et documentation](#15-choix-techniques-et-documentation)
+
+## Installation manuelle — alternative au setup
+
+Ce parcours conserve toutes les étapes pédagogiques de préparation. Il est
+**une alternative à `bash setup.sh`**, pas un complément obligatoire.
+Si le setup a réussi, n’exécutez pas à nouveau la création de .env et les
+builds des étapes 5–7 : passez aux [états des services](#9-vérifier-leur-état),
+aux [interfaces](#10-ouvrir-les-interfaces) et au [vote](#11-voter).
+Les étapes d’exploitation et de dépannage servent aux deux parcours.
 
 ## 1. Préparer son ordinateur
 
@@ -198,6 +289,7 @@ terminal ouvert ailleurs : revenez dans le dossier avant de relancer Compose.
 | `README.md` | Ce guide pratique |
 | `DOCUMENTATION_TECHNIQUE.md` | Explications, expériences, diagnostics, limites et soutenance |
 | `compose.yaml` | Décrit les cinq services, réseaux, volumes et sondes |
+| `setup.sh` | Vérifie les prérequis, prépare .env puis construit les trois images sans cache ; ne lance pas les services |
 | `.env.example` | Modèle public sans mots de passe réels |
 | `.gitignore` | Exclut notamment la configuration locale de Git |
 | `poll/Dockerfile` | Recette de construction de Poll |
@@ -226,7 +318,17 @@ Appuyez sur `q` pour quitter. Ne remplacez pas cette commande par l’affichage
 de votre `.env` réel. Le modèle prévoit quatre mots de passe différents et
 les comptes fixes `popeye_worker` et `popeye_result`, exigés par le script SQL.
 
-### Méthode recommandée — création automatique, une seule fois
+**Avant toute création manuelle de nouveaux secrets :** si .env manque
+mais que le projet a déjà servi, recherchez ses volumes Redis/PostgreSQL.
+Leur présence impose de retrouver le .env d’origine, pas de générer d’autres
+mots de passe. Le setup effectue un garde-fou automatique pour les noms du
+projet sélectionné ; les deux options manuelles ci-dessous ne le font pas.
+Utilisez-les uniquement pour une première installation sans données
+historiques, ou après vérification explicite de l’absence de ces volumes.
+Un autre nom de projet produit d’autres volumes, sans changer les mots de
+passe du .env local existant. Voir [volumes et isolation](DOCUMENTATION_TECHNIQUE.md#272-volumes-nommés-par-le-projet-compose).
+
+### Bloc de création de .env — parcours manuel uniquement
 
 Ce bloc reprend le modèle, préserve ses options et commentaires, remplace
 les deux marqueurs `CHANGE_ME` par `popeye` et génère quatre mots de passe
@@ -293,7 +395,7 @@ système de fichiers Linux pour ces permissions. En cas de modèle inattendu
 ou d’échec OpenSSL, arrêtez-vous et corrigez l’erreur avant de poursuivre.
 Ne lancez pas ensuite une seconde méthode de génération.
 
-### Alternative manuelle — ne pas combiner avec le bloc précédent
+### Saisie dans un éditeur — autre option du parcours manuel
 
 Seulement si vous n’avez pas utilisé la méthode automatique, voici le
 principe de la copie du modèle avec protection contre l’écrasement :
@@ -313,7 +415,8 @@ valeurs issues de `openssl rand -hex 32`, générées séparément dans votre
 terminal privé. Ne copiez aucune valeur de mot de passe dans Git ou dans
 une capture. Conservez REDIS_HOST, POSTGRES_HOST, POSTGRES_PORT et les quatre
 options du modèle. Enregistrez avant l’étape suivante.
-La méthode automatique évite cette saisie manuelle et l’affichage local des secrets.
+Le bloc de création précédent évite cette saisie et l’affichage local des
+secrets. Avec le parcours rapide, setup.sh prend déjà en charge cette étape.
 
 **Si `.env` existait déjà :** ne le remplacez pas. Si vous avez aussi des
 volumes de base existants, leurs mots de passe enregistrés doivent rester
@@ -579,8 +682,14 @@ Un conteneur arrêté existe encore et peut repartir avec start. Un conteneur
 retiré sera recréé par up. Les votes persistants restent dans le volume
 PostgreSQL, la file Redis dans son volume ; conservez aussi le `.env` cohérent.
 Un volume n’est cependant pas une sauvegarde indépendante du disque.
-Les noms de volumes sont fixes dans ce Compose : ne les partagez pas entre
-deux instances indépendantes du projet.
+Les volumes sont préfixés par le nom du projet Compose : `popeye_redis_data`
+et `popeye_postgres_data` par défaut, `popeye-evaluation_redis_data` et
+`popeye-evaluation_postgres_data` pour le projet `popeye-evaluation`.
+Deux clones utilisant tous deux le projet `popeye` ne sont pas isolés par
+leur seul emplacement. Des projets distincts isolent ces volumes et les
+réseaux, mais les ports 8081/8082 et tags d’images `popeye-*:1.0` restent
+partagés sur le même moteur Docker : une coexistence demande aussi des
+ports distincts et une gestion explicite des tags.
 
 ### Réinitialisation complète et destructive
 
@@ -602,6 +711,7 @@ docker compose down -v
 | Docker daemon unavailable | Moteur arrêté | Ouvrir Docker Desktop ou démarrer le service Linux ; refaire docker info |
 | Permission denied sur Docker | Compte sans accès autorisé | Vérifier les droits avec l’administrateur ; jamais chmod 777 |
 | Repository not found | Dépôt privé ou authentification absente | Vérifier l’accès GitHub et l’URL, sans exposer de token |
+| Le setup refuse un volume existant sans .env | Données persistantes du même projet retrouvées | Restaurer le .env d’origine ; ne pas effacer le volume pour contourner ce refus |
 | Variable required | .env absent, incomplet ou mauvais dossier | Vérifier le fichier local dans l’éditeur et config --quiet ; ne pas le publier |
 | Port already allocated | 8081/8082 déjà utilisé, notamment par un ancien LAB | Identifier l’occupant (ss -ltnp sous Linux, lsof -nP -iTCP:8081 -sTCP:LISTEN sur macOS), arrêter uniquement le service connu si autorisé |
 | Build failed | Internet, registre ou dépendance indisponible | Lire la première erreur, vérifier Internet, relancer le build du service concerné |
@@ -631,7 +741,8 @@ comme premier réflexe.
 Le parcours local sur volumes/réseaux neufs et les trois builds sans cache
 ont été validés le 4 décembre 2026 sur la machine de développement, avec
 `.env` existant et bases Docker déjà locales. Ce n’est pas une validation
-sur un deuxième ordinateur. Le système ne garantit pas exactly-once ;
+sur un deuxième ordinateur, ni un test fonctionnel du nouveau setup.sh.
+Ce dernier reste à valider manuellement après le merge. Le système ne garantit pas exactly-once ;
 les sondes ne redémarrent pas seules un conteneur ; SCRAM n’est pas le
 chiffrement de tout le trafic et la segmentation n’est pas un pare-feu
 orienté entre tous les services. L’arrêt avec Tini est amélioré, sans
