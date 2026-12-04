@@ -1,0 +1,29 @@
+# Secrets et configuration locale
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node.js
+node_modules/
+npm-debug.log*
+
+# Java / Maven
+target/
+
+# Logs
+*.log
+
+# Système
+.DS_Store
+Thumbs.db
+
+# Archive source et dossier temporaire d'extraction
+/poll-application.zip
+/poll-application/
