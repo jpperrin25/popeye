@@ -6,7 +6,7 @@
 - **Formation :** Epitech — Pre-MSc Informatique
 - **Module :** T-DOP-501
 - **Dépôt :** T-DOP-501-REN-5-1-popeye-5
-- **Dernière mise à jour :** 3 décembre 2026 — README V3 — cinq services intégrés
+- **Dernière mise à jour :** 4 décembre 2026 — README V3 — réseaux segmentés
 
 ![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=flat-square&logo=python&logoColor=white)
@@ -44,6 +44,7 @@
 22. [Préparation de la soutenance](#22-préparation-de-la-soutenance)
 23. [Worker Java — intégration, sécurité et résilience](#23-worker-java--intégration-sécurité-et-résilience)
 24. [Result — intégration et validation des cinq services](#24-result--intégration-et-validation-des-cinq-services)
+25. [Réseau — segmentation, laboratoire et migration](#25-réseau--segmentation-laboratoire-et-migration)
 
 ---
 
@@ -89,9 +90,14 @@ un vote navigateur est transmis, enregistré et affiché, puis modifié sans
 doublon avec actualisation automatique de Result (journal 19.14–19.15).
 
 Les expériences PostgreSQL (jusqu’à 17.48) sont conservées en section 21,
-la phase Worker en section 23, et Result jusqu’à 19.15 en section 24.
-Les résultats consignés datent des 1er au 3 décembre 2026, rapprochés des
-fichiers actuels de `feature/result`. Cette consolidation ne rejoue pas les
+la phase Worker en section 23 et Result jusqu’à 19.15 en section 24.
+La segmentation du 4 décembre est déployée sur trois bridges, dont le
+réseau Worker interne ; essais, migration et limites figurent en section 25.
+État SQL principal final : A1/B1/C2/D1, cinq votes, file vide, cinq services
+healthy. L’actualisation automatique de Result n’a pas été reconfirmée
+pendant cette dernière expérience ; la preuve du 3 décembre reste datée.
+Les résultats consignés datent des 1er au 4 décembre 2026, rapprochés des
+fichiers actuels de `feature/network`. Cette consolidation ne rejoue pas les
 expériences. La validation fonctionnelle ne clôt pas la livraison globale :
 reconstruction finale sans cache, déploiement complet vierge, audit et
 limites connues restent à traiter.
@@ -357,12 +363,13 @@ git pull --ff-only origin develop
 git switch -c feature/dockerfiles
 ```
 
-La branche de cette phase est `feature/result`, créée depuis `develop`
-au merge Worker `6feb359` (PR 4). La PR PostgreSQL précédente avait été
-fusionnée au commit `7fa010a` (PR 3), après la PR 2 (`ad23c37`).
-La publication de la phase Result reste à réaliser après revue ; aucune
-opération de publication ni aucun changement de branche n’est effectué
-pendant cette consolidation.
+La branche de cette phase est `feature/network`, créée depuis `develop`
+au commit `91cd7b2`, merge de la PR 5 Result. Cette dernière contenait le
+commit technique `cdaa6b5` et le commit documentaire `1ca0676` ; elle suit
+le merge Worker `6feb359` (PR 4), PostgreSQL `7fa010a` (PR 3), puis la PR 2
+`ad23c37` dans l’historique précédent.
+La revue et la publication du chantier réseau restent à réaliser séparément.
+Cette consolidation ne réalise ni commit, push, merge ni changement de branche.
 
 ### 6.5. Règles de propreté
 
@@ -1219,7 +1226,8 @@ ne publient aucun port hôte.
 - [x] Reconstructions sans cache consignées le 1er décembre 2026.
 - [x] Démarrage réel non-root de Poll, Worker et Result validé.
 - [ ] Vérification récursive des permissions si nécessaire.
-- [ ] Isolation réseau des services.
+- [x] Segmentation en trois bridges, réseau Worker interne et contrôles ciblés (section 25).
+- [ ] Filtrage plus fin éventuel et audit de sécurité global selon le périmètre final.
 - [ ] Durcissement des options Docker Compose.
 - [ ] Validation fonctionnelle de l'infrastructure.
 
@@ -1421,32 +1429,40 @@ sur `/readyz`, qui vérifie PostgreSQL avec `SELECT 1`.
 
 **Statut : cinq services intégrés ; première validation fonctionnelle de bout en bout achevée, livraison globale encore à valider.**
 
-### 15.1. Architecture cible
+### 15.1. Architecture réseau déployée
 
 ```mermaid
-flowchart TB
-    U["Machine hôte / Navigateur"]
+flowchart LR
+    U["Navigateur sur l’hôte"]
+    P["Poll<br/>HTTP 80"]
+    R["Redis<br/>TCP 6379<br/>2 interfaces"]
+    W["Worker Java<br/>HTTP interne 80"]
+    DB[("PostgreSQL<br/>TCP 5432<br/>2 interfaces")]
+    RES["Result<br/>HTTP 80"]
+    NP["poll_network<br/>bridge"]
+    NW["worker_network<br/>bridge · internal: true"]
+    NR["result_network<br/>bridge"]
+    VR[("popeye_redis_data<br/>/data")]
+    VP[("popeye_postgres_data<br/>/var/lib/postgresql")]
 
-    subgraph COMPOSE["Docker Compose"]
-        P["Poll"]
-        RES["Result"]
-        R["Redis"]
-        W["Worker"]
-        DB[("PostgreSQL")]
-        VR[("Volume Redis")]
-        VP[("Volume PostgreSQL")]
-
-        P --> R
-        R --> W
-        W --> DB
-        RES --> DB
-        R --- VR
-        DB --- VP
-    end
-
-    U --> P
-    U --> RES
+    U -->|127.0.0.1:8081 vers 80| P
+    U -->|127.0.0.1:8082 vers 80| RES
+    P --- NP
+    R --- NP
+    R --- NW
+    W --- NW
+    DB --- NW
+    DB --- NR
+    RES --- NR
+    R --- VR
+    DB --- VP
 ```
+
+Les traits réseau représentent les rattachements, pas des règles de pare-feu
+orientées. Il y a cinq conteneurs et **sept rattachements** : Poll 1, Redis 2,
+Worker 1, PostgreSQL 2, Result 1. Les volumes restent ceux des phases précédentes.
+Le flux applicatif de la section 2 distingue les lectures SQL initiées par
+Result du sens logique des données ; les tests détaillés figurent en section 25.
 
 ### 15.2. Objectifs
 
@@ -1464,16 +1480,20 @@ flowchart TB
 - [x] Intégrer Result. Première validation fonctionnelle (19.15).
 - [x] Valider les cinq services ensemble. Première validation fonctionnelle (19.15).
 - [x] Réaliser les tests de bout en bout. Première validation fonctionnelle (19.15).
+- [x] Déployer les trois réseaux et valider les périmètres réseau du laboratoire et du principal (20.1–20.12).
 
 ### 15.3. Réseau
 
-Les services communiquent à travers le réseau Docker.
+- `poll_network` : Poll et Redis, collecte des votes.
+- `worker_network` : Redis, Worker et PostgreSQL, bridge interne.
+- `result_network` : PostgreSQL et Result, consultation.
 
-La résolution DNS interne permet aux applications
-d'utiliser les noms des services.
-
-Redis et PostgreSQL ne doivent pas être directement
-exposés sur la machine hôte pour le fonctionnement normal.
+Les noms de service sont résolus sur les réseaux partagés. Poll accède à
+Redis, Result à PostgreSQL ; ils ne partagent pas de réseau avec l’autre
+base. Redis et PostgreSQL sont multi-réseaux et partagent le segment Worker,
+sans devenir automatiquement des routeurs entre segments. Ils peuvent se
+connecter entre eux sur ce segment : la segmentation ne remplace pas un
+pare-feu directionnel. Seuls les ports web sont publiés, sur loopback.
 
 ### 15.4. Persistance
 
@@ -1488,7 +1508,7 @@ du cycle de vie des conteneurs.
 
 ### 15.5. Configuration Compose actuelle
 
-Statut : cinq services déployés. Configuration reproduite depuis `compose.yaml` :
+Statut : cinq services sur trois réseaux. Configuration reproduite depuis `compose.yaml` :
 
 ```yaml
 name: popeye
@@ -1517,6 +1537,11 @@ services:
     volumes:
       - redis_data:/data
 
+    # Collecte et traitement des votes
+    networks:
+      - poll_network
+      - worker_network
+
     healthcheck:
       test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
       interval: 10s
@@ -1536,6 +1561,7 @@ services:
 
     image: popeye-poll:1.0
 
+    # Publication locale de l'interface web
     ports:
       - "127.0.0.1:8081:80"
 
@@ -1550,6 +1576,10 @@ services:
       OPTION_B: ${OPTION_B:-Chef}
       OPTION_C: ${OPTION_C:-Puppet}
       OPTION_D: ${OPTION_D:-SaltStack}
+
+    # Accès au réseau de collecte uniquement
+    networks:
+      - poll_network
 
     depends_on:
       redis:
@@ -1607,6 +1637,11 @@ services:
       # Étape 2 — Initialisation des rôles et privilèges
       - ./database/init-roles.sh:/docker-entrypoint-initdb.d/02-init-roles.sh:ro
 
+    # Traitement et consultation des votes
+    networks:
+      - worker_network
+      - result_network
+
     healthcheck:
 
       # Vérification SQL avec authentification réelle
@@ -1663,6 +1698,10 @@ services:
 
     # Redémarrage automatique en cas d'échec
     restart: "on-failure:5"
+
+    # Accès au réseau interne de traitement uniquement
+    networks:
+      - worker_network
 
     # Attente des dépendances opérationnelles
     depends_on:
@@ -1725,6 +1764,10 @@ services:
     # Redémarrage automatique en cas d'échec
     restart: "on-failure:5"
 
+    # Accès au réseau de consultation uniquement
+    networks:
+      - result_network
+
     # Attente de PostgreSQL opérationnel
     depends_on:
       postgres:
@@ -1762,6 +1805,29 @@ volumes:
   # Stockage persistant de PostgreSQL
   postgres_data:
     name: popeye_postgres_data
+
+
+# ==========================================
+# NETWORKS — Segmentation réseau
+# ==========================================
+
+networks:
+
+  # Collecte des votes — Poll et Redis
+  # Permet la publication locale de Poll
+  poll_network:
+    driver: bridge
+
+  # Traitement des votes — Redis, Worker et PostgreSQL
+  # Réseau interne sans accès direct aux réseaux externes
+  worker_network:
+    driver: bridge
+    internal: true
+
+  # Consultation des résultats — PostgreSQL et Result
+  # Permet la publication locale de Result
+  result_network:
+    driver: bridge
 ```
 
 ### 15.6. Justification des choix Compose
@@ -1784,18 +1850,22 @@ volumes:
 | `NODE_OPTIONS`, `mem_limit` | Limite de l’ancienne génération V8 et limite globale du conteneur |
 | fetch natif /readyz | Sonde Result sans installation de curl ni wget |
 | `on-failure:5` | Reprise après sortie en erreur pour Worker et Result ; distincte du healthcheck |
+| Rattachements `networks` | Réduit les domaines de communication aux segments choisis |
+| `worker_network.internal: true` | Réseau de traitement interne ; Worker sans route IPv4 par défaut observée dans le LAB |
 
 ### 15.7. Réseau Docker
 
-Le réseau bridge popeye_default est automatiquement créé
-par Docker Compose.
+Compose crée actuellement `popeye_poll_network`, `popeye_worker_network`
+et `popeye_result_network`. Les cinq services n’utilisent plus le réseau
+historique unique `popeye_default`, conservé vide après migration.
 
-Les services utilisent leurs noms DNS internes pour communiquer.
+Poll utilise `redis:6379` sur le segment de collecte. Worker résout Redis
+et PostgreSQL sur son segment interne et utilise TCP 6379/5432. Result
+accède à `postgres:5432` sur son segment de consultation. Le port 80 interne
+Worker reste disponible pour sa sonde ; il n’est pas publié sur l’hôte.
+Les IP sont dynamiques : utiliser les noms de services dans les applications.
 
-Poll et Worker accèdent à Redis via `redis:6379`. Worker utilise
-`postgres:5432` pour JDBC et son port 80 interne pour les sondes HTTP.
-
-Redis ne possède aucun port publié sur la machine hôte.
+L’architecture unique précédente et ses limites restent documentées en 25.2.
 
 ### 15.8. Déploiement
 
@@ -2047,7 +2117,10 @@ unhealthy est ensuite observé dans le laboratoire PostgreSQL (23.8).
 | Result : sondes natives, panne PostgreSQL et reprise | Validé dans les scénarios contrôlés — journal 19.2–19.3 et 19.10 |
 | Worker : INSERT, UPSERT, compte dédié, readiness | Validé — journal 18.5–18.6 |
 | Worker : reprises manuelles et redémarrage automatique | Validé dans les scénarios contrôlés — journal 18.7–18.9 |
-| Persistance PostgreSQL après recréation contrôlée | Validé — journal 17.22 |
+| Persistance PostgreSQL après recréation contrôlée | Validé — journal 17.22 puis laboratoire réseau 20.10 |
+| Segmentation réseau LAB | 36/36 contrôles ciblés conformes, dont quatre contrôles DNS distincts — 20.8–20.9 |
+| Segmentation réseau principale | 12/12 par noms de services ; tests IP directs uniquement dans le LAB — 20.11 |
+| Traitement métier après migration réseau | Cinq votes SQL, file vide et cinq services healthy — 20.12 ; rafraîchissement navigateur non reconfirmé |
 
 ### 16.2. Audit des fichiers Docker
 
@@ -2319,6 +2392,24 @@ La suite PostgreSQL est documentée en section 21.
 - Documentation Result consolidée ici ; revue, publication et PR Result restent
   à préparer séparément. Aucun volume n’a été supprimé.
 
+### 4 décembre 2026 — Segmentation réseau et migration
+
+- PR 5 Result fusionnée historiquement au commit `91cd7b2` ; branche
+  `feature/network` créée depuis cette base synchronisée.
+- Ajout technique Compose : 46 insertions, aucune suppression ; trois bridges,
+  segment Worker interne, sept rattachements pour cinq services.
+- Audit ressources puis arrêt ciblé des anciens LAB, sans suppression.
+- Projet réseau isolé : ports 8181/8182, volumes distincts, cinq services healthy,
+  contrôles DNS/TCP par noms et IP, routes et données indépendantes.
+- Incident Gunicorn LAB, récupération applicative observée sans restart Docker,
+  cause initiale indéterminée et aucune preuve d’OOM dans les compteurs relevés.
+- Recréation du LAB avec vote et cluster conservés, puis arrêt sans nettoyage.
+- Sauvegarde logique temporaire vérifiée, non restaurée ; migration principale
+  en 22,942 s, mêmes volumes/cluster et quatre votes historiques conservés.
+- Dernier vote d traité : A1/B1/C2/D1, total cinq, file vide, cinq healthy.
+- Second timeout Gunicorn principal à diagnostiquer séparément ; actualisation
+  automatique Result non reconfirmée dans ce test. Documentation en section 25.
+
 ## 19. Feuille de route
 
 ### Phase 1 — Initialisation
@@ -2387,10 +2478,22 @@ La suite PostgreSQL est documentée en section 21.
 - [x] Pannes PostgreSQL, reprise Result et récupération Worker observées.
 - [x] Intégration principale des cinq services et validation métier finale.
 - [x] Documentation consolidée jusqu’à 19.15.
-- [ ] Revue et publication de la phase Result / PR vers develop.
+- [x] PR 5 Result fusionnée dans develop (`91cd7b2`).
 - [ ] Arrêt gracieux, fraîcheur de l’affichage et arrondis à traiter selon périmètre.
 
-### Phase 7 — Validation finale
+### Phase 7 — Réseaux
+
+- [x] Topologie à trois bridges et réseau Worker interne.
+- [x] Audit préalable ressources et laboratoire isolé avec ports/volumes distincts.
+- [x] DNS, connexions TCP positives/négatives et routes inspectés.
+- [x] Données LAB indépendantes et persistance PostgreSQL après recréation.
+- [x] Sauvegarde préalable puis migration principale sans suppression des données.
+- [x] Contrôles techniques et traitement SQL final validés (20.12).
+- [x] Documentation réseau consolidée ; revue avant publication restante.
+- [ ] Publication et PR réseau vers develop après validation humaine.
+- [ ] Confirmation explicite de l’actualisation Result après le dernier vote réseau.
+
+### Phase 8 — Validation finale
 
 - [x] Première validation fonctionnelle de bout en bout (19.15).
 - [ ] Audit de sécurité.
@@ -2413,8 +2516,9 @@ La suite PostgreSQL est documentée en section 21.
 | Documentation Worker | Publiée historiquement au commit 96720e6 ; connaissances conservées |
 | Pull Request Worker | Fusionnée — PR 4, merge 6feb359 |
 | Result | Intégré, lecture seule et première validation métier achevées |
-| Documentation / PR Result | Documentation consolidée ; revue et publication à réaliser |
-| Isolation réseau avancée | À effectuer ; réseau bridge partagé actuellement |
+| Documentation / PR Result | Publiée historiquement au commit 1ca0676 ; PR 5 fusionnée |
+| Réseaux | Trois bridges déployés, Worker interne ; filtrage directionnel non garanti |
+| Documentation / PR réseau | Consolidée jusqu’à 20.12 ; revue et publication à préparer |
 | Validation finale | Fonctionnel à cinq services ; reconstruction complète, environnement vierge et livraison encore à préparer |
 
 ## 20. Références techniques
@@ -3348,6 +3452,114 @@ questions Docker, PostgreSQL ou Worker.
     sondes, données SQL et réception de nouveaux scores pour conclure à une
     information à jour. Ajouter un indicateur serait une amélioration future.
 
+### 22.3. Questions réseau, segmentation et migration
+
+Ces réponses prolongent les chapitres précédents ; elles distinguent la
+théorie générale des preuves ciblées du 4 décembre.
+
+1. **Pourquoi trois réseaux ?** Ils séparent collecte, traitement et lecture
+   sans multiplier les segments par chaque connexion. Poll ne partage plus
+   le réseau SQL, Result ne partage plus Redis. C’est un choix technique
+   justifié, pas la topologie exacte imposée par le sujet officiel.
+
+2. **Le sens du flux métier est-il celui des connexions TCP ?** Non : Worker
+   ouvre la connexion Redis pour recevoir BLPOP, Result ouvre la connexion
+   SQL pour lire les comptes. Les données peuvent donc circuler en réponse
+   à une connexion initiée en sens inverse du schéma logique.
+
+3. **Pourquoi sept rattachements pour cinq conteneurs ?** Redis et PostgreSQL
+   ont chacun deux interfaces sur deux réseaux. Les autres services en ont
+   une : 1+2+1+2+1=7. Cela ne crée ni une seconde base Redis ni un second
+   cluster PostgreSQL ; chaque service conserve son volume unique.
+
+4. **internal:true rend-il toute l’architecture privée ?** Il configure le
+   réseau central comme interne. Worker n’est que sur celui-ci et son LAB
+   n’avait pas de route IPv4 par défaut. Redis et PostgreSQL ont aussi des
+   interfaces sur les autres bridges ; aucune isolation absolue n’est promise.
+
+5. **Segmentation et pare-feu directionnel ?** L’appartenance à un bridge
+   partagé permet une joignabilité sans exprimer le seul sens métier.
+   Redis vers PostgreSQL et l’inverse ont réussi en TCP. Filtrer précisément
+   des directions/ports demanderait un mécanisme et des tests supplémentaires.
+
+6. **Que signifie /16 ?** Seize bits fixent le préfixe et les seize restants
+   offrent 65 536 adresses théoriques. Le calcul conventionnel laisse
+   65 534 hôtes avant les réservations supplémentaires, dont celles de Docker.
+   Cela ne garantit pas cette capacité de déploiement sur notre ordinateur.
+
+7. **À quoi servent namespace, veth et bridge ?** Le namespace sépare les
+   interfaces/routes/sockets ; les paires veth relient usuellement le conteneur
+   au bridge logiciel. Les réseaux Docker ont été inspectés, mais pas les
+   paires veth exactes ni les règles nftables/iptables de notre montage.
+
+8. **Pourquoi ne pas figer les IP ?** Elles sont attribuées par IPAM et peuvent
+   changer après création ou recréation. Le DNS de service fournit l’adresse
+   sur le réseau partagé : Poll et Worker peuvent résoudre le même Redis
+   sur deux IP différentes sans modifier leur configuration applicative.
+
+9. **Alias, DNS et connexion TCP prouvent-ils la même chose ?** Non : l’alias
+   décrit un nom configuré, la résolution fournit une adresse, l’ouverture
+   de socket prouve une joignabilité à un port. Elle ne prouve toujours pas
+   l’authentification Redis, SCRAM ou les droits SQL.
+
+10. **Gateway=invalid IP contredit-il IPAM ?** L’allocation IPAM comporte une
+    passerelle .1, mais le champ endpoint et les routes disponibles sont
+    des objets différents. Worker avait seulement sa route connectée /16,
+    sans défaut. Le routage réel doit être lu dans son namespace.
+
+11. **Comment lire /proc/net/route ?** Destination, gateway et masque sont
+    représentés en hex little-endian dans l’environnement étudié. Pour
+    010018AC, lire les octets en ordre inverse donne 172.24.0.1. Une destination
+    et un masque nuls représentent une route par défaut si cette ligne existe.
+
+12. **Pourquoi tester noms et IP ?** Une erreur DNS ne démontre pas qu’un
+    accès direct par IP est bloqué. Le LAB a testé les deux ; le principal
+    a seulement la matrice par noms. Il faut conserver cette différence
+    de périmètre au lieu d’attribuer tous les tests aux deux environnements.
+
+13. **Pourquoi un timeout n’est-il pas une règle firewall prouvée ?** Il
+    indique qu’aucune connexion n’a abouti dans le délai. Il ne localise pas
+    le blocage. Network is unreachable indique un problème de route ;
+    ENOTFOUND ou une erreur getaddrinfo concernent la résolution du nom.
+
+14. **Comment isoler deux projets Compose ?** Projet distinct via -p,
+    override via -f, remplacement des noms physiques de volumes et des ports
+    publiés. !override évite d’ajouter 8181/8182 tout en gardant 8081/8082.
+    Les images sont réutilisables, les données restent indépendantes.
+
+15. **Pourquoi contrôler RAM et swap avant le LAB ?** Deux infrastructures
+    partagent le même hôte. RAM disponible, activité swap, PSI et stats
+    renseignent des aspects différents. Arrêter les anciens LAB identifiés
+    réduit la charge active sans supprimer leurs données ni attribuer toute
+    la consommation mémoire du bureau à Docker.
+
+16. **Que prouve la recréation du LAB ?** Cinq conteneurs récemment recréés,
+    mêmes volumes et cluster, vote c conservé. Cela prouve une persistance
+    PostgreSQL dans ce scénario. La file Redis était vide : on n’en déduit
+    pas une nouvelle preuve de conservation des messages Redis.
+
+17. **Comment distinguer reprise Gunicorn et restart Docker ?** Gunicorn
+    supervise ses propres workers HTTP. Dans le LAB, il en a remplacé un
+    alors que le conteneur restait running, healthy et RestartCount=0.
+    Ce worker Python est distinct du service Worker Java consommateur Redis.
+
+18. **Un SIGKILL ou code 137 prouve-t-il un OOM ?** Non. Le LAB n’avait pas
+    de compteur OOM positif ; Result a aussi terminé en 137 après environ
+    trente secondes d’arrêt, suggérant un dépassement du délai. Les causes
+    doivent être vérifiées séparément sur le conteneur et l’incident concernés.
+
+19. **Quelles preuves avons-nous avant et après migration principale ?**
+    Archive custom vérifiée, montages réels, même identifiant de cluster,
+    quatre votes historiques conservés, puis cinquième vote d traité,
+    file vide et cinq services healthy. L’archive récente n’a pas été restaurée
+    et le rafraîchissement navigateur final n’a pas été reconfirmé.
+
+20. **Que représentent les 76 contrôles ?** 36 réseau LAB, 12 réseau principal,
+    12 HTTP coexistence, 10 HTTP après reprise Gunicorn et 6 HTTP principal.
+    Des échecs réseau attendus sont des contrôles conformes. Ce total mêle
+    périmètres et répétitions ; ce n’est ni une couverture de tests ni une
+    garantie de sécurité absolue.
+
 ## 23. Worker Java — intégration, sécurité et résilience
 
 ### 23.1. Sources, technologies et rôle
@@ -4043,7 +4255,8 @@ docker inspect "$(docker compose ps -a -q worker)" \
 docker inspect "$(docker compose ps -a -q worker)" \
     --format 'Restart={{json .HostConfig.RestartPolicy}} Memory={{.HostConfig.Memory}}'
 docker inspect "$(docker compose ps -q worker)" --format '{{json .State.Health}}'
-docker network inspect popeye_default --format '{{json .IPAM.Config}}'
+docker network inspect popeye_poll_network popeye_worker_network popeye_result_network \
+    --format 'Name={{.Name}} Internal={{.Internal}} IPAM={{json .IPAM.Config}}'
 docker volume inspect popeye_redis_data popeye_postgres_data \
     --format 'Name={{.Name}} Driver={{.Driver}} Created={{.CreatedAt}}'
 ```
@@ -4722,8 +4935,9 @@ une configuration résolue complète ou les vérificateurs SCRAM.
   ces constats doivent entrer dans l’audit final selon le périmètre retenu.
 - Limites mémoire et mesures RSS restent ponctuelles ; charge, concurrence,
   saturation et épuisement des reprises automatiques ne sont pas couverts.
-- La publication est limitée au loopback. Isolation réseau avancée, politique
-  TLS et gestion de secrets de production restent des améliorations futures.
+- La publication est limitée au loopback. La segmentation à trois bridges
+  est désormais déployée (section 25) ; filtrage plus fin, TLS et gestion de
+  secrets de production restent des améliorations futures.
 - Reconstruction globale finale sans cache, déploiement complet vierge,
   sauvegarde externe/restauration de reprise, revue et livraison restent à valider.
 
@@ -4745,4 +4959,773 @@ Ces liens servent à approfondir les mécanismes ; les résultats datés
 propres au projet proviennent des fichiers et du cahier, sans nouvelle
 expérience prétendue pendant la consolidation.
 
-**POPEYE — Epitech — 2026 — README V3 — cinq services intégrés**
+## 25. Réseau — segmentation, laboratoire et migration
+
+### 25.1. Sources, méthode et conformité au sujet
+
+Ce chapitre documente le chantier du **4 décembre 2026**, branche
+`feature/network`, créée depuis `develop` au commit `91cd7b2`. Sources :
+
+- [`compose.yaml`](compose.yaml) réellement présent dans le dépôt ;
+- [cahier technique POPEYE](https://app.notion.com/p/4287c14284a1817b9b58e3957c2354c9?pvs=204), sections **20.1 à 20.12** ;
+- [laboratoires Docker & DevOps](https://app.notion.com/p/42c7c14284a181edae99cb3651d865ef?pvs=204), laboratoire réseau et compléments du 4 décembre ;
+- sujet officiel fourni, `popeye-project.pdf`, version v4, rubriques
+  General description, Expected delivery et Evaluation ;
+- résultats expérimentaux transmis pour cette consolidation.
+
+La première mention « laboratoire préparé, non déployé » de la page des
+laboratoires est historique : ses compléments datés et le cahier jusqu’à
+20.12 établissent le déploiement puis la migration. Ils actualisent cet état
+sans effacer la phase de préparation.
+
+Le sujet demande cinq composants orchestrés par Compose, trois Dockerfiles
+applicatifs et les images préconstruites Redis/PostgreSQL, la persistance
+SQL, l’accès local aux pages, une gestion documentée des secrets et une
+démonstration avec construction sans cache. La topologie précise à **trois
+bridges, dont un interne**, est notre choix technique ; elle n’est pas
+présentée comme une exigence réseau exacte du PDF. La reconstruction finale
+sans cache reste à effectuer après ces changements.
+
+Le diff technique réseau est de **46 insertions dans compose.yaml, aucune
+suppression**, avant la rédaction du README. Aucun changement de code,
+Dockerfile, sonde, authentification, ACL, limite mémoire, politique restart,
+volume ou publication web n’accompagne ce changement de rattachements.
+Les résultats ci-dessous sont datés, sans nouvelle migration, panne ou
+commande de nettoyage exécutée pendant la consolidation documentaire.
+
+### 25.2. Architecture historique : un réseau partagé
+
+Avant segmentation, les cinq services étaient sur `popeye_default` :
+
+| Propriété inspectée | Valeur historique |
+|---|---|
+| Driver / scope | bridge / local |
+| Internal | false |
+| IPv4 | `172.20.0.0/16` |
+| Passerelle IPAM | `172.20.0.1` |
+| Membres | Poll, Redis, Worker, PostgreSQL, Result |
+| Ports hôte | Poll 127.0.0.1:8081, Result 127.0.0.1:8082 |
+| Ports hôte Redis/PostgreSQL/Worker | Aucun |
+
+Le réseau unique permettait les connexions nécessaires et simplifiait le
+premier déploiement. Il mettait aussi tous les services dans le même domaine
+de communication : l’absence de port publié pour une base ne l’isole pas
+des autres conteneurs de son réseau. Poll pouvait ainsi partager un segment
+avec PostgreSQL malgré l’absence de besoin métier ; Result avec Redis.
+Cela élargissait la surface joignable entre composants, sans constituer
+à soi seul une preuve de compromission ou d’accès SQL autorisé.
+
+Après migration, `popeye_default` existe encore avec **zéro endpoint**.
+Il est conservé comme ressource historique, sans rattachement des cinq services.
+Les expériences des chapitres précédents restent valables pour leur contexte
+à réseau unique ; leurs IP ne décrivent pas la topologie actuelle.
+
+### 25.3. Flux métier et connexions réellement nécessaires
+
+Le trajet logique des données est :
+
+```text
+Navigateur → Poll → Redis → Worker → PostgreSQL → Result → Navigateur
+```
+
+Il ne décrit pas le sens d’ouverture de toutes les connexions TCP. Worker
+est client Redis : il ouvre BLPOP pour recevoir les messages. Result ouvre
+ses requêtes SQL vers PostgreSQL, qui lui renvoie les comptes. Le navigateur
+initie aussi les requêtes HTTP/polling vers Result, puis reçoit les scores.
+
+| Client ouvrant la connexion | Serveur | Port interne | Besoin |
+|---|---|---:|---|
+| Poll | Redis | 6379 | Placer un vote dans la liste |
+| Worker | Redis | 6379 | Consommer et, sur certains échecs, remettre en file |
+| Worker | PostgreSQL | 5432 | INSERT/UPSERT |
+| Result | PostgreSQL | 5432 | SELECT et agrégation |
+
+Poll n’utilise pas SQL ; Result ne lit pas la file. Les trois segments
+réduisent les communications exposées à ces applications sans multiplier
+les réseaux par chaque lien. Une segmentation plus fine serait envisageable,
+mais augmenterait interfaces, configuration et tests. Ce choix pédagogique
+reste un compromis, pas la matrice minimale de toutes les communications.
+Redis et PostgreSQL partagent le segment central et peuvent communiquer
+entre eux, ce que deux connexions TCP ont effectivement confirmé.
+
+### 25.4. Topologie retenue et modification Compose
+
+Le diagramme actuel de la section 15.1 représente cinq services, trois
+bridges et les deux volumes persistants. Les sept rattachements sont :
+
+| Service unique | poll_network | worker_network | result_network | Interfaces de ces réseaux |
+|---|---|---|---|---:|
+| Poll | Oui | — | — | 1 |
+| Redis | Oui | Oui | — | 2 |
+| Worker Java | — | Oui | — | 1 |
+| PostgreSQL | — | Oui | Oui | 2 |
+| Result | — | — | Oui | 1 |
+| Total | 2 | 3 | 2 | 7 |
+
+Sept interfaces/rattachements ne signifient donc ni sept conteneurs ni
+plusieurs instances de Redis/PostgreSQL. Chaque base conserve son processus
+et son volume. Les blocs de service `networks` choisissent les appartenances ;
+les déclarations globales créent les réseaux :
+
+```yaml
+networks:
+  poll_network:
+    driver: bridge
+  worker_network:
+    driver: bridge
+    internal: true
+  result_network:
+    driver: bridge
+```
+
+La configuration complète en 15.5 est conforme au fichier réel. Les noms
+physiques sont préfixés par le projet Compose, contrairement aux volumes
+qui conservent leurs noms explicites. Aucun subnet, adresse fixe, routage
+applicatif ou règle de filtrage directionnelle n’est ajouté dans Compose.
+
+`internal: true` isole le segment de traitement des communications externes
+selon le fonctionnement du réseau Docker. Worker est uniquement attaché à
+ce réseau ; le LAB a confirmé son absence de route IPv4 par défaut.
+Redis et PostgreSQL ont aussi une interface sur un bridge non interne :
+ils ne deviennent donc pas des conteneurs entièrement privés de toute
+connectivité extérieure par leur seul rattachement au réseau interne.
+Ils ne routent pas automatiquement le trafic entre ces réseaux.
+
+Le driver bridge n’exprime pas « Poll peut initier mais Redis ne peut pas ».
+Un réseau commun n’est pas un pare-feu orienté ; une connexion autorisée
+au niveau TCP ne signifie pas un accès applicatif authentifié.
+
+### 25.5. Fondamentaux Linux/Docker : modèle et observations
+
+| Notion | Explication et lien avec le laboratoire |
+|---|---|
+| Network namespace | Isole notamment interfaces, routes et sockets d’un espace réseau Linux ; cadre théorique du conteneur |
+| Paire veth | Deux interfaces virtuelles reliées ; modèle usuel d’attachement d’un conteneur à un bridge Linux |
+| Linux bridge | Commutateur logiciel reliant les interfaces d’un même segment ; driver bridge inspecté ici |
+| MAC | Adresse de liaison d’une interface ; MAC distinctes relevées pour les interfaces multi-réseaux |
+| IPv4 | Adresse logique utilisée pour joindre un endpoint et choisir une route |
+| CIDR / masque | `/16` correspond à un préfixe de 16 bits, masque 255.255.0.0 |
+| Sous-réseau | Ensemble d’adresses partageant ce préfixe ; adresses et masque définissent les voisins directement joignables |
+| Passerelle | Prochain saut utilisable vers une destination hors du réseau directement connecté |
+| IPAM | Gestion d’attribution des sous-réseaux, passerelles et adresses, inspectée dans Docker |
+| Routage | Choix de l’interface et du prochain saut d’après la destination et les routes disponibles |
+| Route connectée | Permet de joindre directement son sous-réseau sans route par défaut |
+| Route par défaut | Chemin de dernier recours lorsqu’aucune route plus précise ne correspond |
+| NAT | Traduction d’adresses et éventuellement de ports ; mécanisme général distinct de la résolution DNS |
+| Publication de port | Association d’un port/adresse hôte vers un port conteneur ; indépendante d’EXPOSE |
+| DNS embarqué | Résolveur Docker 127.0.0.11 observé dans les conteneurs |
+| Alias réseau | Nom attribué à un service/endpoint sur un réseau, utilisé pour sa résolution sur les réseaux partagés |
+
+Un `/16` contient **65 536 adresses théoriques**, dont **65 534 adresses
+hôtes théoriques** dans le calcul IPv4 conventionnel excluant réseau et
+broadcast, avant les réservations supplémentaires de l’IPAM et de la
+passerelle. Ce n’est pas une promesse de 65 534 conteneurs déployables.
+
+Avec plusieurs interfaces, un conteneur possède plusieurs IP et routes
+connectées. Le client qui partage un réseau résout le service vers une
+adresse de ce segment : Poll et Worker peuvent donc obtenir deux IP
+différentes pour le même Redis. Les adresses sont dynamiques après création/
+recréation ; les applications utilisent `redis` et `postgres`, jamais les
+IP ponctuelles des tableaux.
+
+`EXPOSE 80` décrit le port utilisé dans l’image, sans publier un port hôte.
+`ports: ["127.0.0.1:8081:80"]` réalise la publication locale de Poll ; Result
+utilise 8082. Les conteneurs communiquent avec les ports **internes** 6379 et
+5432, pas avec les ports web hôte. La publication/NAT et les restrictions
+réseau sont des mécanismes distincts de l’authentification Redis/SCRAM.
+
+La théorie namespaces/veth/bridge/NAT explique le fonctionnement général.
+Les preuves inspectées ici portent sur les réseaux Docker, IPAM, endpoints,
+MAC, alias, resolv.conf, routes IPv4, résultats DNS et connexions TCP.
+**Les paires veth exactes et les règles iptables/nftables n’ont pas été
+inspectées dans ces expériences** ; aucun filtrage précis ne leur est
+attribué sans preuve. Les tests ne couvrent pas tous les protocoles ni IPv6.
+
+### 25.6. Audit hôte avant une seconde infrastructure
+
+L’hôte dispose d’environ 7,6 Gio de RAM et 4 Gio de swap. Au début de
+l’audit 20.6, dix conteneurs étaient actifs : cinq principaux et cinq anciens
+LAB. La RAM disponible était d’environ 1,3 Gio et le swap presque rempli
+(1,2 Mio libre). Les relevés docker stats étaient de 105,163 Mio pour le
+principal et 79,237 Mio pour les anciens LAB, instantanés non assimilables
+à la consommation globale de la machine.
+
+```bash
+free -h
+vmstat 1 5
+docker stats --no-stream
+docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Label "com.docker.compose.project"}}'
+cat /proc/pressure/memory
+docker system df
+```
+
+`free` décrit RAM, disponible, cache et swap hôte. Le cache peut être
+réutilisable ; une mémoire « used » élevée ne signifie pas seule saturation.
+`vmstat` échantillonne notamment CPU, attentes et entrées/sorties de swap.
+`docker stats` mesure les cgroups, avec une présentation pouvant retirer
+une partie du cache. Le RSS d’un processus mesure sa mémoire résidente ;
+additionner tous les RSS double-compte potentiellement des pages partagées.
+Le swap occupé ne prouve pas une activité de pagination intense au moment
+précis de l’échantillon.
+
+PSI (`/proc/pressure/memory`) décrit du temps pendant lequel des tâches
+sont ralenties par la pression mémoire : `some` pour certaines tâches,
+`full` pour une situation affectant toutes les tâches non inactives du
+périmètre. Les moyennes avg10/60/300 étaient à zéro au relevé initial ;
+ce constat ne prouve pas l’absence de tout incident mémoire passé.
+`docker system df` mesure l’espace disque Docker, pas la RAM.
+
+Les applications graphiques dominaient le relevé RSS. La consommation
+hôte ne doit donc pas être attribuée automatiquement à Docker.
+Les anciens conteneurs ont été identifiés par leurs labels
+`com.docker.compose.project`, puis arrêtés de manière ciblée après accord
+pendant le laboratoire. Worker a été arrêté avant ses dépendances et les
+anciens PostgreSQL ont ensuite été arrêtés. Aucun projet externe, volume
+ou réseau n’a été supprimé.
+
+La RAM disponible est ensuite passée à environ 1,8 Gio et le swap libre à
+334 Mio, concomitamment à ces opérations ; une causalité exclusive n’est
+pas démontrée. L’ancienne option `docker stop --time` a été signalée dépréciée :
+utiliser `--timeout`. Les mentions de projets `exited(1)`, `exited(1)` et
+`exited(4)` dans ce relevé décrivent des **nombres de conteneurs**, pas leurs
+codes de sortie individuels, qui n’avaient pas été inspectés à cette étape.
+
+### 25.7. Projet réseau isolé et override
+
+Projet historique : **`popeye-network-lab-1796372429`**.
+Il réutilise images et Compose de référence, avec un réseau par segment
+préfixé par ce projet, des volumes physiques indépendants et les ports
+loopback **8181/8182** à la place de 8081/8082.
+Les images et ressources physiques hôte restent partagées : il s’agit d’un
+laboratoire local isolant les données et connexions, pas d’une infrastructure
+matériellement indépendante.
+
+Exemple de préparation pour un **nouveau** laboratoire volontaire, depuis
+la racine du dépôt ; ce bloc ne relance pas le projet historique conservé :
+
+```bash
+umask 077
+network_lab_project="popeye-network-lab-$(date +%s)"
+network_lab_dir=$(mktemp -d "${TMPDIR:-/tmp}/popeye-network-lab.XXXXXX")
+network_lab_override="$network_lab_dir/override.yaml"
+network_lab_base="$PWD/compose.yaml"
+
+cat > "$network_lab_override" <<EOF_OVERRIDE
+services:
+  poll:
+    ports: !override
+      - "127.0.0.1:8181:80"
+  result:
+    ports: !override
+      - "127.0.0.1:8182:80"
+volumes:
+  redis_data:
+    name: ${network_lab_project}-redis-data
+  postgres_data:
+    name: ${network_lab_project}-postgres-data
+EOF_OVERRIDE
+
+popeye_network_lab() {
+    docker compose -p "$network_lab_project" \
+      -f "$network_lab_base" -f "$network_lab_override" "$@"
+}
+
+popeye_network_lab config --quiet
+```
+
+`-p` choisit le projet ; `-f` indique les fichiers fusionnés dans leur ordre.
+`!override` **remplace** la liste des ports au lieu de conserver aussi les
+ports principaux. La version Compose utilisée au laboratoire (v5.5.1)
+acceptait ce tag ; utiliser une version compatible pour reproduire le bloc.
+Les volumes à `name:` fixe exigent leur propre surcharge : `-p` ne suffit
+pas. Deux serveurs PostgreSQL ne doivent pas partager le même PGDATA.
+
+La fonction Bash transmet les arguments via `"$@"` et dépend de variables
+présentes dans la session. Elle n’existe pas automatiquement dans un autre
+terminal ; le chemin absolu du Compose évite de viser un mauvais répertoire.
+Les chemins `/tmp` et la fonction ne constituent pas une configuration de
+reprise durable : conserver leur description utile avant nettoyage système.
+L’exemple ne contient pas de secrets et garde le Compose suivi comme référence.
+
+Après contrôle des ports, ressources et volumes destinataires, le laboratoire
+historique a exécuté :
+
+```bash
+popeye_network_lab up -d --no-build --wait --wait-timeout 120
+```
+
+Résultat **11,812 s**, cinq services healthy, trois bridges et deux volumes
+créés. PostgreSQL/Redis étaient healthy en environ 6,5/6,6 s et les services
+applicatifs autour de 11–11,5 s. Le principal restait opérationnel,
+anciennetés inchangées et file vide. Ce démarrage a été réalisé pendant
+l’expérience, pas pendant la consolidation du README.
+
+### 25.8. Inspection des réseaux, DNS et routes du LAB
+
+| Réseau LAB | Sous-réseau | Passerelle IPAM | Endpoints observés | Internal |
+|---|---|---|---|---|
+| poll_network | 172.26.0.0/16 | 172.26.0.1 | Redis .2 ; Poll .3 | false |
+| worker_network | 172.24.0.0/16 | 172.24.0.1 | PostgreSQL .2 ; Redis .3 ; Worker .4 | true |
+| result_network | 172.25.0.0/16 | 172.25.0.1 | PostgreSQL .2 ; Result .3 | false |
+
+Les trois sont bridge/local. Les alias incluaient noms courts de service
+et noms complets Compose ; chaque interface avait sa MAC propre.
+Les trois endpoints du segment interne affichaient **`Gateway=invalid IP`**.
+Cette valeur d’inspection n’annule pas la passerelle déclarée dans IPAM :
+IPAM décrit l’allocation ; la route réellement utilisable est à vérifier
+**dans le namespace du conteneur**. Ce champ ne doit pas être pris seul
+comme preuve d’une configuration défectueuse ou d’une route effective.
+
+Tous les `/etc/resolv.conf` ont montré **127.0.0.11**, avec **ndots:0**.
+Cette option influence l’ordre de recherche des noms non qualifiés ; elle
+ne garantit ni résolution ni connexion. `getent ahostsv4` vérifie la
+résolution IPv4 effective selon la configuration du système, tandis que
+Python `getaddrinfo` et Node.js `dns.lookup` permettent aussi de l’observer.
+Un alias configuré dans Docker est distinct d’une résolution réussie et
+d’un port TCP effectivement joignable.
+
+| Conteneur LAB | Routes IPv4 inspectées |
+|---|---|
+| Worker | Seulement 172.24.0.0/16 sur eth0 ; **aucune route IPv4 par défaut** |
+| Poll | Réseau connecté 172.26.0.0/16 et défaut via 172.26.0.1 |
+| Result | Réseau connecté 172.25.0.0/16 et défaut via 172.25.0.1 |
+
+`/proc/net/route` expose destination, gateway et masque sous forme hexadécimale
+little-endian dans l’environnement inspecté. Par exemple la passerelle
+172.24.0.1 correspond à `010018AC` ; retourner l’ordre des octets reconstitue
+`AC 18 00 01`. Une destination `00000000` avec masque `00000000` représente
+une route par défaut. Un masque `/16` correspond à `0000FFFF` dans ce format.
+Ces exemples de décodage sont pédagogiques ; ils ne prétendent pas reproduire
+une ligne de route Worker qui n’existait pas.
+
+### 25.9. Matrices DNS/TCP : résultats positifs et négatifs
+
+Les sondes utilisaient les outils présents dans les images : Python
+`socket/getaddrinfo` pour Poll, Bash `/dev/tcp` avec timeout pour Worker,
+Node.js `dns.lookup/net.createConnection` pour Result et netcat pour les
+connexions entre les bases. Aucun paquet supplémentaire n’a été installé.
+Les tests ouvrent des sockets, sans envoyer de mot de passe ni de vote.
+
+#### Noms de services et ports internes du LAB
+
+| Source | Destination/port | Résultat consigné |
+|---|---|---|
+| Poll | redis:6379 | Résolution vers 172.26.0.2 et connexion réussies |
+| Poll | postgres:5432, worker:80, result:80 | Trois résolutions négatives attendues |
+| Worker | redis:6379, postgres:5432 | Deux connexions réussies sur le segment central |
+| Worker | poll:80, result:80 | Deux échecs de résolution attendus |
+| Result | postgres:5432 | Résolution vers 172.25.0.2 et connexion réussies |
+| Result | redis:6379, worker:80, poll:80 | Trois ENOTFOUND attendus |
+
+Worker a aussi quatre contrôles DNS séparés : redis et postgres résolus
+vers 172.24.0.3/.2 ; poll et result non résolus. Ces quatre contrôles sont
+comptés séparément des verdicts des tentatives de connexion.
+
+#### IP directes du LAB : complément aux échecs de noms
+
+| Source | Adresses partagées atteintes | IP hors réseau testées | Résultat hors réseau |
+|---|---|---|---|
+| Poll | Redis 172.26.0.2 | Redis centrale ; PostgreSQL centrale et consultation ; Worker ; Result | Cinq timeouts de 3 s |
+| Worker | Redis 172.24.0.3 et PostgreSQL 172.24.0.2 | Redis collecte ; PostgreSQL consultation ; Poll ; Result | Quatre erreurs Network is unreachable |
+| Result | PostgreSQL 172.25.0.2 | PostgreSQL centrale ; deux interfaces Redis ; Worker ; Poll | Cinq timeouts de 3 s |
+
+Les adresses des destinations sont celles du tableau 25.8, aux ports des
+services indiqués ci-dessus. Chaque application dispose de dix verdicts
+de connexion (par nom et IP) ; Worker totalise quatorze contrôles en y
+ajoutant ses quatre résolutions séparées. Enfin netcat a confirmé :
+
+| Source | Destination | Verdict |
+|---|---|---|
+| Redis | PostgreSQL centrale:5432 | Connexion réussie |
+| PostgreSQL | Redis centrale:6379 | Connexion réussie |
+
+Bilan LAB : **36/36 contrôles conformes**, soit **32 verdicts de connexion
+et quatre contrôles DNS Worker**. Un échec attendu est un contrôle conforme,
+pas une connexion réussie. Les deux tests centraux montrent explicitement
+que toutes les communications sans besoin métier ne sont pas interdites.
+
+#### Interprétation des erreurs
+
+- `Temporary failure in name resolution` / `gaierror -3` : échec de
+  résolution dans ce contexte ; ne démontre pas à lui seul un filtrage IP.
+- `ENOTFOUND` : lookup Node.js sans adresse obtenue pour le nom demandé.
+- `Network is unreachable` : le système ne dispose pas d’une route utilisable
+  pour cette tentative, cohérent avec Worker sans route par défaut.
+- `Timeout` : aucune connexion achevée dans le délai ; ne localise pas à lui
+  seul le composant qui a bloqué ou perdu le trafic.
+
+Les tests IP isolent le chemin TCP de la simple connaissance du nom.
+Ils renforcent la preuve d’isolation pour les endpoints précis testés,
+sans prouver une isolation absolue, une règle firewall exacte ou un
+filtrage de tous les ports/protocoles.
+
+### 25.10. Isolation des données, HTTP et vote LAB
+
+| Infrastructure | Montage Redis RW sur /data | Montage PostgreSQL RW sur /var/lib/postgresql |
+|---|---|---|
+| Principal | popeye_redis_data | popeye_postgres_data |
+| LAB | popeye-network-lab-1796372429-redis-data | popeye-network-lab-1796372429-postgres-data |
+
+Les deux scripts SQL/roles sont montés en lecture seule. Les mêmes images
+et scripts initialisent un **nouveau** volume LAB, tandis que le principal
+réutilise son cluster existant. Les identifiants systèmes prouvent qu’il
+s’agit de deux clusters distincts :
+
+| État de référence | Identifiant système PostgreSQL | Votes | File Redis |
+|---|---|---|---:|
+| Principal | 7714634944212111398 | A1/B1/C2, total 4 | 0 |
+| LAB | 7715393557972533287 | Vide | 0 |
+
+Douze contrôles HTTP ont réussi : `/`, `/healthz`, `/readyz` pour chacune
+des quatre publications 8081, 8082, 8181 et 8182. Cette coexistence démontre
+les accès HTTP choisis, sans réutiliser les ports principaux pour le LAB.
+
+Dans le LAB, un premier vote a puis un vote c du même votant ont produit
+deux traitements Worker, un INSERT puis un UPSERT et **une seule ligne
+finale c**. Le contrôle SQL utilisait le rôle `popeye_result`, LLEN restait
+à zéro, le principal conservait ses quatre votes. Aucun identifiant de
+votant n’est reproduit dans ce chapitre.
+L’actualisation automatique de Result dans le navigateur n’a pas été
+explicitement confirmée pour cette expérience réseau : elle n’est pas
+ajoutée aux preuves par extrapolation du 3 décembre.
+
+### 25.11. Gunicorn : incident, reprise et limites du diagnostic
+
+Le LAB a enregistré à **10:54:59 UTC** : `WORKER TIMEOUT`,
+`Error handling request (no URI read)`, attente en lecture de socket,
+SIGKILL du worker puis démarrage d’un nouveau processus Gunicorn.
+Le **worker interne Gunicorn** traite les requêtes HTTP Python ; ce n’est
+pas le service **Worker Java** qui consomme Redis.
+
+| Contrôle Poll LAB après incident | Observation |
+|---|---|
+| État conteneur | running, healthy |
+| OOMKilled | false |
+| RestartCount | 0 |
+| MemoryLimit inspectée | 0, aucune limite mémoire Docker explicite pour Poll |
+| memory.events et memory.events.local | Tous compteurs relevés à zéro |
+| Recontrôle HTTP | Cinq séries healthz/readyz 200, soit 10/10 |
+| Ensemble LAB | Cinq services healthy |
+
+La reprise est au niveau de Gunicorn : remplacement de son processus
+interne, sans redémarrage du conteneur Docker. Le log SIGKILL ne prouve pas
+un OOM Kill ; les éléments mémoire relevés ne confirment pas cette hypothèse.
+La **cause initiale du timeout reste indéterminée**. Une limite MemoryLimit=0
+ne signifie pas que la machine dispose d’une mémoire infinie.
+
+Le principal a ensuite enregistré un deuxième timeout similaire à
+**11:15:22 UTC**, suivi d’un nouveau processus et du traitement du vote.
+L’audit cgroup détaillé de cet incident principal n’a pas été réalisé :
+les compteurs du LAB ne doivent pas lui être attribués. La concurrence HTTP
+Gunicorn et les connexions incomplètes sont des pistes à examiner, pas des
+causes déjà démontrées ni une autorisation de changer la configuration ici.
+
+### 25.12. Recréation, persistance et arrêt du LAB
+
+Le LAB a été recréé avec `--force-recreate`, sans rebuild ni suppression
+volumes. Les contrôles reçus confirment cinq conteneurs récemment recréés
+healthy, les deux volumes conservés, le même cluster
+`7715393557972533287`, vote c toujours présent et file vide. Le principal
+restait opérationnel avec ses anciennetés inchangées.
+Les sorties détaillées avant la recréation et sa durée exacte ne sont pas
+disponibles : aucune comparaison exhaustive des anciens/nouveaux IDs ni
+chronométrage n’est inventé.
+Une file vide après l’opération **ne prouve pas la persistance de messages
+Redis** ; la preuve de donnée conservée ici porte sur PostgreSQL.
+
+| Opération | Effet à distinguer |
+|---|---|
+| stop | Arrête les conteneurs en conservant conteneurs, réseaux et volumes |
+| start | Relance les conteneurs existants arrêtés, sans appliquer toute modification Compose |
+| restart | Redémarre les conteneurs existants ; ne reconstruit pas les images et ne suffit pas pour appliquer une nouvelle topologie |
+| up --force-recreate | Remplace les conteneurs ciblés en réutilisant les volumes nommés |
+| down | Retire les conteneurs et réseaux du projet ; les volumes nommés restent par défaut |
+| down -v | Peut supprimer les volumes du projet et donc les données ; aucune utilisation ici |
+
+Le LAB a ensuite été mis au repos par `stop --timeout 30` :
+
+| Service | Code de sortie relevé |
+|---|---:|
+| Poll | 0 |
+| Redis | 0 |
+| PostgreSQL | 0 |
+| Worker | 143 |
+| Result | 137 |
+
+Durée totale **30,570 s**, dont environ **30,2 s pour Result**,
+OOMKilled false. Docker envoie normalement le signal d’arrêt (SIGTERM par
+défaut), puis SIGKILL si le processus ne termine pas avant le délai.
+143 correspond conventionnellement à 128+15 (SIGTERM), 137 à 128+9
+(SIGKILL) ; ces codes seuls ne décrivent pas toute la chaîne des signaux.
+L’ensemble délai/code/absence d’OOM suggère un arrêt Result forcé après
+expiration, sans prouver sa cause interne. Le graceful shutdown Node.js
+reste à étudier ; aucun correctif de code n’est apporté ici.
+**Tous les volumes et réseaux LAB sont conservés.**
+
+### 25.13. Sauvegarde avant migration et passage au principal
+
+Une archive PostgreSQL logique récente a été créée avant la migration :
+`pg_dump` 18.7, format custom, environ **2,5 Kio**, catalogue lisible par
+`pg_restore --list` avec **dix entrées TOC**, empreinte SHA-256 vérifiée.
+Le dossier était mode 0700, les fichiers mode 0600, hors dépôt dans `/tmp`.
+
+`mktemp` crée un chemin unique ; `umask 077` limite les permissions initiales.
+`pg_dump -Fc` produit l’archive logique de la base ; `pg_restore --list`
+inspecte son catalogue sans restaurer. `sha256sum` calcule une empreinte et
+`sha256sum -c` vérifie l’identité binaire avec cette référence. Ces contrôles
+ne remplacent pas une restauration testée. L’archive ne couvre pas tous
+les rôles globaux du serveur et **n’a pas été restaurée**. Elle est temporaire
+sur le même hôte, pas une sauvegarde externe durable.
+La recette générale de dump reste en section 21.7 ; ce résultat est une
+nouvelle observation, distincte de la restauration testée le 2 décembre.
+
+Après sauvegarde et arrêt du LAB, la migration principale a exécuté :
+
+```bash
+docker compose up -d --no-build --wait --wait-timeout 120
+```
+
+Résultat **22,942 s**, **8/8 opérations annoncées par Compose** : création
+de trois réseaux et cinq services healthy. Ce compteur n’est pas un nombre
+de huit tests métier. Les volumes principaux existants ont été réutilisés,
+les ports locaux 8081/8082 conservés, aucune image reconstruite.
+
+L’avertissement du volume Redis créé manuellement lors des anciens chapitres
+reste connu. La déclaration reste non externe pour permettre sa création
+sur une nouvelle installation ; ne pas supprimer le volume pour éliminer
+ce message. `popeye_default` reste présent, vide, sans nettoyage autorisé.
+
+### 25.14. Principal déployé : endpoints, montages et tests
+
+| Réseau physique principal | IPv4 | IPAM gateway | Internal | Endpoints observés |
+|---|---|---|---|---|
+| popeye_poll_network | 172.28.0.0/16 | 172.28.0.1 | false | Redis .2, Poll .3 |
+| popeye_worker_network | 172.29.0.0/16 | 172.29.0.1 | true | PostgreSQL .2, Redis .3, Worker .4 |
+| popeye_result_network | 172.27.0.0/16 | 172.27.0.1 | false | PostgreSQL .2, Result .3 |
+
+Soit Poll 172.28.0.3 ; Redis 172.28.0.2 et 172.29.0.3 ; Worker
+172.29.0.4 ; PostgreSQL 172.29.0.2 et 172.27.0.2 ; Result 172.27.0.3.
+Ces sept rattachements sont des observations datées : aucune adresse fixe
+n’est déclarée dans Compose. Tous les réseaux sont bridge/local ; l’ancien
+default 172.20.0.0/16 contient zéro endpoint.
+
+Les montages réels gardent `popeye_redis_data` sur /data,
+`popeye_postgres_data` sur /var/lib/postgresql et les deux scripts init en RO.
+Le cluster principal reste **7714634944212111398**. La lecture SQL avec
+`popeye_result` a retrouvé les quatre votes historiques A1/B1/C2 avant le
+dernier test métier, file Redis vide.
+
+La matrice principale **par noms de services** comporte douze contrôles :
+
+| Source | Connexions positives | Négatives attendues | Total |
+|---|---|---|---:|
+| Poll | redis:6379 | postgres:5432, worker:80, result:80 | 4 |
+| Worker | redis:6379, postgres:5432 | poll:80, result:80 | 4 |
+| Result | postgres:5432 | redis:6379, worker:80, poll:80 | 4 |
+| Bilan | 4 connexions | 8 échecs attendus | 12/12 |
+
+Poll a retourné gaierror -3, Worker une erreur de résolution et Result
+un code non nul sans diagnostic détaillé dans le relevé principal.
+Les **tests IP directs ont été effectués dans le LAB, pas dans le principal**.
+Ces négatifs par noms ne doivent donc pas être présentés à eux seuls comme
+la preuve d’un filtrage IP principal exhaustif.
+Six contrôles HTTP principaux ont réussi sur `/`, `/healthz`, `/readyz`
+des deux ports 8081/8082.
+
+### 25.15. Ressources et dernier vote après migration
+
+| Service principal | Mémoire instantanée | CPU instantané | PIDS |
+|---|---:|---:|---:|
+| Poll | 57,81 Mio | 30,42 % | 2 |
+| PostgreSQL | 36,77 Mio | 0,12 % | 11 |
+| Redis | 11,09 Mio | 0,52 % | 6 |
+| Result | 25,34 Mio | 0,17 % | 11 |
+| Worker | 82,12 Mio | 0,05 % | 17 |
+| Somme mémoire | 213,13 Mio | — | — |
+
+Worker utilisait 32,08 % de sa limite de 256 Mio ; Result 9,90 % de ses
+256 Mio. PIDS inclut les tâches/threads rapportées, pas nécessairement
+ce nombre d’applications distinctes. Le CPU Poll à 30,42 % est un instantané :
+aucune surcharge permanente ni cause du timeout n’en est déduite.
+Il ne s’agit pas d’un benchmark, et cette somme ne décrit pas toute la
+mémoire hôte ni les laboratoires arrêtés.
+
+Le dernier vote principal, **d (SaltStack)**, a été traité par Worker :
+
+| Vote SQL final | Nombre |
+|---|---:|
+| a | 1 |
+| b | 1 |
+| c | 2 |
+| d | 1 |
+| Total | 5 |
+
+Les quatre votes historiques sont conservés, LLEN=0, cinq services healthy,
+configuration Compose valide et diff sans erreur de whitespace. Seul
+compose.yaml était modifié avant la rédaction. Le deuxième incident
+Gunicorn principal est celui décrit en 25.11 ; le traitement a repris.
+L’actualisation automatique de Result dans le navigateur **reste à confirmer
+explicitement pour ce dernier test**, même si elle avait été confirmée
+lors de la phase Result du 3 décembre.
+
+### 25.16. Bilan des preuves : 76 contrôles, périmètres différents
+
+| Preuve / source du cahier | Résultat | Conclusion permise | Limite |
+|---|---|---|---|
+| LAB réseau, 20.8–20.9 | 36 conformes : 32 verdicts de connexion + 4 DNS | Topologie et joignabilité ciblées cohérentes, noms et IP testés | Pas tous les ports/protocoles, pas firewall exact |
+| Principal réseau, 20.11 | 12 conformes : 4 positifs + 8 négatifs | Communications par noms conformes après migration | Pas de tests IP directs principaux |
+| HTTP coexistence, 20.9 | 12/12 | Quatre publications web opérationnelles | Pas une preuve du vote métier |
+| HTTP après reprise Gunicorn LAB, 20.9 | 10/10 | Endpoints rétablis après incident | Cause initiale non démontrée |
+| HTTP principal migré, 20.11 | 6/6 | Pages et sondes des deux interfaces répondent | Ne prouve pas le rafraîchissement navigateur |
+| Données et vote LAB, 20.9–20.10 | Cluster distinct, c conservé après recréation | Isolation des données et persistance PostgreSQL | Pas de messages Redis à conserver dans cette expérience |
+| Sauvegarde préalable, 20.10 | Catalogue lisible, SHA-256 conforme | Archive créée et vérifiée | Restauration non effectuée, stockage temporaire |
+| Migration et vote principal, 20.10–20.12 | Même cluster, cinq votes, LLEN0, cinq healthy | Données préservées et traitement final réussi | Actualisation automatique Result non reconfirmée |
+
+**36 + 12 + 12 + 10 + 6 = 76 contrôles conformes**.
+Ce total regroupe des vérifications de natures différentes, dont certaines
+répétées. Ce n’est ni un taux de couverture du code ni 76 connexions TCP
+réussies, ni une garantie de sécurité absolue.
+
+### 25.17. Commandes de diagnostic et reproduction ciblée
+
+Les commandes suivantes sont des repères, pas un script à exécuter entièrement.
+Depuis la racine du **principal** :
+
+```bash
+docker compose config --quiet
+git diff --check
+docker compose ps -a
+docker network inspect popeye_poll_network popeye_worker_network popeye_result_network \
+  --format 'Name={{.Name}} Driver={{.Driver}} Scope={{.Scope}} Internal={{.Internal}} IPAM={{json .IPAM.Config}} Endpoints={{json .Containers}}'
+docker network inspect popeye_default --format 'Name={{.Name}} Endpoints={{json .Containers}}'
+for service in poll redis worker postgres result; do
+  docker inspect "$(docker compose ps -q "$service")" \
+    --format 'Name={{.Name}} Networks={{json .NetworkSettings.Networks}} Mounts={{json .Mounts}}'
+  docker compose exec -T "$service" cat /etc/resolv.conf
+done
+```
+
+`NetworkSettings.Networks` décrit les interfaces par réseau : IPAddress,
+Gateway, Aliases, MacAddress. `Internal` et IPAM se lisent sur le réseau.
+Ces sorties ciblées ne publient pas l’environnement complet et ses secrets.
+Pour le LAB, utiliser `popeye_network_lab` et ses véritables noms de réseaux
+préfixés par le projet ; ne pas confondre les IP historiques et actuelles.
+
+Routes et résolution depuis les applications :
+
+```bash
+docker compose exec -T poll cat /proc/net/route
+docker compose exec -T worker cat /proc/net/route
+docker compose exec -T result cat /proc/net/route
+docker compose exec -T worker getent ahostsv4 redis
+docker compose exec -T worker getent ahostsv4 postgres
+```
+
+Un contrôle positif DNS/TCP Poll, sans transmettre de données métier :
+
+```bash
+docker compose exec -T poll python - <<'PY_NET'
+import socket
+print(socket.getaddrinfo('redis', 6379, type=socket.SOCK_STREAM))
+with socket.create_connection(('redis', 6379), timeout=3):
+    print('TCP redis:6379 OK')
+PY_NET
+```
+
+Worker utilise Bash et une borne temporelle :
+
+```bash
+docker compose exec -T worker timeout 4 bash -c 'exec 3<>/dev/tcp/redis/6379'
+docker compose exec -T worker timeout 4 bash -c 'exec 3<>/dev/tcp/postgres/5432'
+```
+
+`/dev/tcp` est une fonctionnalité Bash, pas un fichier de service Docker.
+Un code zéro prouve l’ouverture du socket, pas l’authentification Redis/SCRAM.
+Un contrôle équivalent natif Node.js peut séparer résolution et connexion :
+
+```bash
+docker compose exec -T result node - <<'JS_NET'
+const dns = require('node:dns');
+const net = require('node:net');
+dns.lookup('postgres', {family: 4}, (err, address) => {
+  if (err) { console.error(err.code); process.exitCode = 1; return; }
+  console.log('DNS postgres:', address);
+  const socket = net.createConnection({host: address, port: 5432});
+  socket.setTimeout(3000);
+  socket.on('connect', () => { console.log('TCP postgres:5432 OK'); socket.end(); });
+  socket.on('timeout', () => { console.error('TIMEOUT'); socket.destroy(); process.exitCode = 1; });
+  socket.on('error', error => { console.error(error.code); process.exitCode = 1; });
+});
+JS_NET
+```
+
+Pour reproduire les contrôles négatifs, choisir une destination hors réseau
+et tester séparément son nom puis son **IP actuellement inspectée**, sans
+coder en dur les IP de ce chapitre. Une erreur de résolution ne remplace
+pas le test IP. Netcat présent dans les images des bases a permis les deux
+contrôles centraux ; il ne s’agissait pas de requêtes SQL/Redis authentifiées.
+
+HTTP principal :
+
+```bash
+for port in 8081 8082; do
+  for path in / /healthz /readyz; do
+    curl --max-time 10 -fsS -o /dev/null \
+      -w "port=$port path=$path HTTP=%{http_code}\n" "http://127.0.0.1:$port$path"
+  done
+done
+```
+
+Le code HTTP 200 attendu ne suffit pas à valider un vote. Les inspections
+SQL doivent rester agrégées, avec le compte Result et les variables déjà
+présentes dans le conteneur PostgreSQL comme en 24.12. Ne pas publier de
+liste de votants ni de logs Worker bruts contenant leurs identifiants.
+
+Diagnostic mémoire **du conteneur Poll ciblé**, à recueillir au moment de
+l’incident sans attribuer au principal les relevés du LAB :
+
+```bash
+docker inspect "$(docker compose ps -q poll)" \
+  --format 'Running={{.State.Running}} Health={{.State.Health.Status}} OOM={{.State.OOMKilled}} Restarts={{.RestartCount}} MemoryLimit={{.HostConfig.Memory}}'
+docker compose exec -T poll cat /sys/fs/cgroup/memory.events
+docker compose exec -T poll cat /sys/fs/cgroup/memory.events.local
+```
+
+Les opérations `up --force-recreate`, `stop --timeout 30` et migration
+principale sont documentées comme actes volontaires historiques ; aucune
+n’est nécessaire pour relire ou vérifier ce README. Ne pas employer un
+nettoyage global ou `down -v` pour corriger une erreur de commande.
+
+### 25.18. Défense en profondeur et prochaines étapes
+
+La défense combine trois segments, ports web loopback, authentification
+Redis, comptes/ACL PostgreSQL dédiés, utilisateurs non-root, secrets hors
+Git, scripts init RO, limites mémoire Worker/Result et sondes de santé.
+Chaque couche a une portée différente : une restriction réseau ne remplace
+pas les droits SQL ; un healthcheck ne garantit pas la disponibilité ;
+un secret dans .env reste accessible aux administrateurs Docker.
+
+Aucune isolation absolue, chiffrement intégral des flux internes, politique
+pare-feu directionnelle ou livraison exactly-once n’est revendiquée.
+La topologie laisse notamment Redis/PostgreSQL se connecter sur leur segment
+commun. Les réseaux non internes et l’accès privilégié à l’hôte restent
+hors d’une promesse de confinement total. Les images, le noyau et les
+ressources de la machine sont partagés entre les laboratoires.
+
+Les prochains **chapitres du cahier Notion** ne portent pas les numéros des
+sections du présent README :
+
+| Chapitre Notion prévu | Travail restant |
+|---|---|
+| 21 — Intégration globale et résilience | Diagnostiquer concurrence/connexions HTTP incomplètes Gunicorn ; graceful shutdown Node.js ; récupération dépendances et limites restart ; vérification fonctionnelle globale |
+| 22 — Ressources | Approfondir RAM, swap, pression, CPU et dimensionnement, sans confondre instantanés et benchmark |
+| 23 — Reconstruction et environnement neuf | Build global sans cache, volumes vierges isolés et procédure de lancement évaluateur |
+| 24 — Documentation et livraison | Revue finale, sauvegardes/procédures et limites explicites |
+| 25 — Promotion et soutenance | Préparer l’intégration develop vers main après validation et démonstration ; aucune fusion réalisée ici |
+
+L’actualisation navigateur après le dernier vote réseau reste à confirmer,
+ainsi que la restauration de la nouvelle archive. Les hypothèses Gunicorn
+et Node.js restent des pistes à investiguer ; cette phase ne modifie aucun
+code ni réglage applicatif pour les traiter.
+
+**POPEYE — Epitech — 2026 — README V3 — réseaux segmentés**

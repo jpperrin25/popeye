@@ -25,6 +25,11 @@ services:
     volumes:
       - redis_data:/data
 
+    # Collecte et traitement des votes
+    networks:
+      - poll_network
+      - worker_network
+
     healthcheck:
       test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
       interval: 10s
@@ -44,6 +49,7 @@ services:
 
     image: popeye-poll:1.0
 
+    # Publication locale de l'interface web
     ports:
       - "127.0.0.1:8081:80"
 
@@ -58,6 +64,10 @@ services:
       OPTION_B: ${OPTION_B:-Chef}
       OPTION_C: ${OPTION_C:-Puppet}
       OPTION_D: ${OPTION_D:-SaltStack}
+
+    # Accès au réseau de collecte uniquement
+    networks:
+      - poll_network
 
     depends_on:
       redis:
@@ -115,6 +125,11 @@ services:
       # Étape 2 — Initialisation des rôles et privilèges
       - ./database/init-roles.sh:/docker-entrypoint-initdb.d/02-init-roles.sh:ro
 
+    # Traitement et consultation des votes
+    networks:
+      - worker_network
+      - result_network
+
     healthcheck:
 
       # Vérification SQL avec authentification réelle
@@ -171,6 +186,10 @@ services:
 
     # Redémarrage automatique en cas d'échec
     restart: "on-failure:5"
+
+    # Accès au réseau interne de traitement uniquement
+    networks:
+      - worker_network
 
     # Attente des dépendances opérationnelles
     depends_on:
@@ -233,6 +252,10 @@ services:
     # Redémarrage automatique en cas d'échec
     restart: "on-failure:5"
 
+    # Accès au réseau de consultation uniquement
+    networks:
+      - result_network
+
     # Attente de PostgreSQL opérationnel
     depends_on:
       postgres:
@@ -270,3 +293,26 @@ volumes:
   # Stockage persistant de PostgreSQL
   postgres_data:
     name: popeye_postgres_data
+
+
+# ==========================================
+# NETWORKS — Segmentation réseau
+# ==========================================
+
+networks:
+
+  # Collecte des votes — Poll et Redis
+  # Permet la publication locale de Poll
+  poll_network:
+    driver: bridge
+
+  # Traitement des votes — Redis, Worker et PostgreSQL
+  # Réseau interne sans accès direct aux réseaux externes
+  worker_network:
+    driver: bridge
+    internal: true
+
+  # Consultation des résultats — PostgreSQL et Result
+  # Permet la publication locale de Result
+  result_network:
+    driver: bridge
