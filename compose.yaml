@@ -228,6 +228,12 @@ services:
 
     image: popeye-result:1.0
 
+    # Initialisation légère du conteneur avec docker-init (Tini)
+    # Transmission des signaux au processus Node.js
+    # Récolte des processus enfants terminés
+    # Évite l'arrêt forcé observé lors de nos tests sans init
+    init: true
+
     # Publication locale de l'interface web
     ports:
       - "127.0.0.1:8082:80"
